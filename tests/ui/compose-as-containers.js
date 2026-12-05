@@ -62,6 +62,20 @@ t("Containers: the same containers with no project are loose rows, main's 30px t
 const keys = ctrs.map((c) => c.Id), was = Object.fromEntries(keys.map((k) => [k, norm(row(k).outerHTML)])), wasLook = look();
 kiri.on({ type: "lists", containers: [...ctrs, solo], images: [], volumes: [], networks: [] });
 show("compose");
+t("the Compose removal spinner stays round inside the more button", () => {
+  const button = () => grp("blog").querySelector("[data-gmore]");
+  const width = button().offsetWidth;
+  groupActing("blog", "remove", true);
+  try {
+    render();
+    const ring = getComputedStyle(button(), "::after");
+    eq([ring.width, ring.height], ["13px", "13px"], "round spinner");
+    eq(button().offsetWidth, width, "more button keeps its width");
+  } finally {
+    groupActed("blog");
+    render();
+  }
+});
 t("every member's row is the loose row of the same container, but for its box, its Remove, its tree line and Show in compose file", () => {
   for (const k of keys) eq(norm(row(k).outerHTML), was[k], k);
   eq(keys.map((k) => [row(k).matches(".member"), !!row(k).querySelector(".name > .tree")]), keys.map(() => [true, true]), "each under its project, on a tree line");
