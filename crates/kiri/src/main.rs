@@ -161,7 +161,7 @@ const USAGE_LINES: &[&str] = &[
     #[cfg(target_os = "macos")]
     "       kiri vm [status | set --shared-nat on|off]   VM networking (off avoids macOS InternetSharing)",
     #[cfg(target_os = "macos")]
-    "       kiri import [orbstack | desktop-linux] [--images] [--volumes] [--containers] [--list | [--force] [image|volume|container NAME]]",
+    "       kiri import [orbstack | desktop-linux | colima | colima-PROFILE] [--images] [--volumes] [--containers] [--list | [--force] [image|volume|container NAME]]",
     #[cfg(windows)]
     "       kiri import [desktop-linux] [--images] [--volumes] [--containers] [--list | [--force] [image|volume|container NAME]]",
     #[cfg(target_os = "macos")]

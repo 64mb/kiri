@@ -1,7 +1,7 @@
 #!/bin/bash
 # `kiri import` against a real source engine. Usage:
 #
-#   tests/import.sh orbstack          # or desktop-linux: the source's docker context
+#   tests/import.sh orbstack          # or desktop-linux, colima, colima-PROFILE
 #   KIRI=/path/to/kiri DOCKER_CONTEXT=kiri-builds tests/import.sh orbstack
 #
 # Each section sets up one reported case on the source, imports it into the
@@ -13,7 +13,7 @@
 # less they are skipped and said so. Exits non-zero if a check fails.
 
 set -u
-SRC=${1:?usage: tests/import.sh orbstack|desktop-linux}
+SRC=${1:?usage: tests/import.sh orbstack|desktop-linux|colima|colima-PROFILE}
 export DOCKER_CONTEXT=${DOCKER_CONTEXT:-kiri}
 KIRI=${KIRI:-kiri}
 S=(docker --context "$SRC")

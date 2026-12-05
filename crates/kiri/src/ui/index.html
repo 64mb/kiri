@@ -3906,7 +3906,7 @@ function welcome() {
   });
 }
 
-/* Settings → Import: images, volumes and containers from OrbStack or Docker Desktop. */
+/* Settings → Import: images, volumes and containers from OrbStack, Docker Desktop or Colima. */
 const IMPORT_KINDS = [["images", "Images"], ["volumes", "Volumes"], ["containers", "Containers"]];
 /* i18n */ void [tr("Images"), tr("Volumes"), tr("Containers")];
 /* The import lists and their Import button: Settings → Import and the review window share them. */
@@ -3947,10 +3947,10 @@ function importable() {
 
 function importPane() {
   const im = ui.imp;
-  if (!im.sources) return `<div class="pane"><h3>${tr("Import")}</h3><p class="muted">${tr("Looking for OrbStack and Docker Desktop…")}</p></div>`;
-  if (!im.sources.length) return `<div class="pane"><h3>${tr("Import")}</h3><p class="muted">${tr("Nothing to import from: OrbStack and Docker Desktop aren't on this {host}.", { host: tr(HOST) })}</p></div>`;
+  if (!im.sources) return `<div class="pane"><h3>${tr("Import")}</h3><p class="muted">${tr("Loading…")}</p></div>`;
+  if (!im.sources.length) return `<div class="pane"><h3>${tr("Import")}</h3></div>`;
   const src = im.sources.find((s) => s.id === im.source) || im.sources[0];
-  const seg = im.sources.map((s) => `<button data-impsrc="${s.id}" aria-pressed="${s.id === src.id}">${esc(s.label)}</button>`).join("");
+  const options = im.sources.map((s) => `<option value="${esc(s.id)}"${s.id === src.id ? " selected" : ""}>${esc(s.label)}</option>`).join("");
   let body;
   if (!src.running) body = `<p class="muted">${tr("{name} isn't running. Start it to import from it; it doesn't need to stay open afterwards.", { name: esc(src.label) })}</p>`;
   else if (!im.inv || im.inv.source !== src.id) body = `<p class="muted">${tr("Reading what {name} has…", { name: esc(src.label) })}</p>`;
@@ -3959,7 +3959,7 @@ function importPane() {
       <div class="res-foot"><span class="muted">${im.summary ? esc(im.summary) : tr("{name} isn't changed: images are copied, and volumes are read through a temporary read-only helper that's removed after. Containers arrive stopped.", { name: esc(src.label) })}</span>
         <span style="flex:1"></span>${importGo()}</div>`;
   return `<div class="pane"><h3>${tr("Import")}</h3>
-    <div class="pref"><span class="t">${tr("From")}</span><span class="d">${tr("Bring images, volumes and containers over to Kiri.")}</span><div class="seg" role="group" aria-label="${tr("Import from")}">${seg}</div></div>
+    <div class="pref"><span class="t">${tr("From")}</span><span class="d">${tr("Bring images, volumes and containers over to Kiri.")}</span><select id="import-source" style="max-width: min(100%, 16rem)" aria-label="${tr("Import from")}"${im.running ? " disabled" : ""}>${options}</select></div>
     ${body}</div>`;
 }
 
@@ -3993,10 +3993,10 @@ function dismissImportStrip() {
    Images offers to switch ("Not now" asks again in a week). Switching can
    bring that engine's images along through Import: they stay where they
    were too, and Switch back undoes it. */
-const CTX_NAMES = { orbstack: "OrbStack", "desktop-linux": "Docker Desktop", default: "Docker's default engine" };
+const CTX_NAMES = { colima: "Colima", orbstack: "OrbStack", "desktop-linux": "Docker Desktop", default: "Docker's default engine" };
 /* i18n */ void [tr("OrbStack"), tr("Docker Desktop"), tr("Docker's default engine")];
 const CTX_SNOOZE = 7 * 864e5;
-const ctx = { card: null };
+const ctx = { card: null, inventory: null };
 const ctxOther = () => !!ui.status && ui.status.context !== ui.status.ours;
 const ctxPinned = () => ui.status?.pinned || "";
 const ctxLabel = (c) => (CTX_NAMES[c] ? tr(CTX_NAMES[c]) : c);
@@ -4032,9 +4032,13 @@ function renderCtxStrip() {
 }
 
 /* The images the other engine has that Kiri doesn't, once its inventory is in. */
+function ctxInventory(from) {
+  if (ui.imp.inv?.source === from) return ui.imp.inv;
+  return ctx.inventory?.source === from ? ctx.inventory : null;
+}
 function ctxImages(from) {
-  const inv = ui.imp.inv;
-  return inv && inv.source === from && !inv.error ? inv.images.filter((v) => !v.have) : null;
+  const inv = ctxInventory(from);
+  return inv && !inv.error ? inv.images.filter((v) => !v.have) : null;
 }
 
 function ctxDialog() {
@@ -4055,7 +4059,7 @@ function ctxDialog() {
     return;
   }
   const from = ui.status.context, label = ctxLabel(from);
-  const src = ui.imp.sources?.find((s) => s.id === from), imgs = ctxImages(from), inv = ui.imp.inv;
+  const src = ui.imp.sources?.find((s) => s.id === from), imgs = ctxImages(from), inv = ctxInventory(from);
   if (src?.running && !imgs) send("inventory", { name: from });
   const bytes = (imgs || []).reduce((a, v) => a + ctxBytes(v.size), 0);
   const theirs = imgs ? `${trn(inv.images.length, "{n} image", "{n} images")} · ${trn(inv.containers.length, "{n} container", "{n} containers")}` : src && !src.running ? tr("not running") : "";
@@ -4104,6 +4108,7 @@ function ctxSwitch(from, bringAll) {
    as it starts the import. Closing it switches nothing. */
 function ctxChoose(from) {
   $("ctx-dlg")?.remove();
+  ui.imp.inv = ctxInventory(from);
   ui.imp.source = from;
   openImportModal();
   ctx.pending = from;
@@ -4951,6 +4956,14 @@ function renderSettings() {
     $(`${id}-v`).textContent = id === "res-cpus" ? cpuText(v) : id === "res-mem" ? gb(v) : id === "res-swap" ? swapText(v) : diskGb(v);
     $("res-save").disabled = !resChanged();
   });
+  $("import-source")?.addEventListener("change", (ev) => {
+    const im = ui.imp;
+    im.source = ev.target.value;
+    im.inv = null;
+    resetPicks();
+    if (im.sources.find((s) => s.id === im.source)?.running) send("inventory", { name: im.source });
+    render();
+  });
   $("pref-font")?.addEventListener("change", (ev) => setPref("font", ev.target.value));
   $("pref-lang")?.addEventListener("change", (ev) => setPref("lang", ev.target.value));
   $("pref-lang-btn")?.addEventListener("click", (ev) => langPop(ev.currentTarget));
@@ -4987,7 +5000,7 @@ function show(view) {
   if (view === "volumes") requestVolumeSizes();
   if (view === "compose") { cmp.open = null; cmp.asked = 0; cmpAsk(); }
   if (view === "usb") usbPoll();
-  if (view === "settings") { if (!fontLists.families.length) send("fonts"); send("about"); send("logins"); send("resources"); send("storage"); send("diskusage"); send("dockersock"); send("proxy"); send("vmnet"); send("buildersettings"); send("nativebuild"); send("shellpath"); send("registryconfig"); send("routerports"); if (!ui.imp.sources) send("importsources"); if (prefs.tab === "diagnostics") diagOpen(); }
+  if (view === "settings") { if (!fontLists.families.length) send("fonts"); send("about"); send("logins"); send("resources"); send("storage"); send("diskusage"); send("dockersock"); send("proxy"); send("vmnet"); send("buildersettings"); send("nativebuild"); send("shellpath"); send("registryconfig"); send("routerports"); if ((!ui.imp.sources || prefs.tab === "import") && !ui.imp.running) send("importsources"); if (prefs.tab === "diagnostics") diagOpen(); }
   render();
   // From the top, as a container's or pod's page opens: leaving a page scrolled
   // down (a long Terminal or Logs tab) otherwise opened the next view below its rows.
@@ -8593,8 +8606,20 @@ window.kiri = {
         if (ui.bl.sel?.id === e.id && (!e.source || (ui.bl.sel?.source || "") === e.source)) { ui.bl.d = e; if (ui.view === "builds") renderBuilds(); }
         break;
       case "usedcontext": ui.ctxSwitching = false; if (e.error) toast("error", tr("Couldn't switch docker: {error}", { error: e.error })); if (ui.view === "settings") render(); break;
-      case "importsources": ui.imp.sources = e.sources; { const s = e.sources.find((x) => x.id === ui.imp.source) || e.sources.find((x) => x.running && x.id === ui.status?.context) || e.sources.find((x) => x.running) || e.sources[0]; if (s) { ui.imp.source = s.id; if (s.running) send("inventory", { name: s.id }); } } if (ui.view === "settings") render(); break;
-      case "inventory": ui.imp.inv = e; if (ui.view === "settings") render(); renderImportStrip(); drawImportModal(); break;
+      case "importsources": {
+        const im = ui.imp;
+        if (im.running) break;
+        im.sources = e.sources;
+        const chosen = e.sources.find((x) => x.id === im.source && x.running)
+          || e.sources.find((x) => x.running && x.id === ui.status?.context)
+          || e.sources.find((x) => x.running) || e.sources.find((x) => x.id === im.source) || e.sources[0];
+        if (chosen?.id !== im.source) { im.inv = null; resetPicks(); }
+        im.source = chosen?.id || null;
+        if (chosen?.running) send("inventory", { name: chosen.id });
+        if (ui.view === "settings") render();
+        break;
+      }
+      case "inventory": if (e.source === ui.status?.context) ctx.inventory = e; if (e.source !== ui.imp.source) break; ui.imp.inv = e; if (ui.view === "settings") render(); renderImportStrip(); drawImportModal(); break;
       case "importstep": ctxStep(e); ui.imp.steps[`${e.kind}/${e.name}`] = e; if (e.state !== "running") ui.imp.picked[e.kind].delete(e.name); if (ui.view === "settings") render(); drawImportModal(); break;
       case "importdone": if (ctx.card?.total) { ctx.card.finished = true; drawCtxCard(); } ui.imp.running = false; ui.imp.summary = e.failed ? tr("Imported {done}; {failed} failed (hover “Failed” for why).", { done: e.done, failed: e.failed }) : trn(e.done, "Imported {n} item.", "Imported {n} items."); send("inventory", { name: ui.imp.source }); toast(e.failed ? "error" : "ok", ui.imp.summary); drawImportModal(); break;
       case "routerports": ui.rports = e; ui.rpDraft = {}; render(); break;
@@ -8772,7 +8797,7 @@ $("content").addEventListener("click", (ev) => {
   else if ((el = t("[data-g]"))) projectAsk(el.dataset.project, el.dataset.g);
   else if ((el = t("[data-group]"))) toggleGroup(el);
   else if (composeClick(t)) {}
-  else if ((el = t("[data-stab]"))) { prefs.tab = el.dataset.stab; if (prefs.tab === "about") send("about"); if (prefs.tab === "storage") { send("storage"); send("diskusage"); } if (prefs.tab === "network") { send("proxy"); send("dockersock"); send("vmnet"); } if (prefs.tab === "builds") { send("buildwith"); send("buildersettings"); send("nativebuild"); } if (prefs.tab === "appearance") send("shellpath"); if (prefs.tab === "registries") { send("logins"); send("registryconfig"); } if (prefs.tab === "diagnostics") diagOpen(); render(); }
+  else if ((el = t("[data-stab]"))) { prefs.tab = el.dataset.stab; if (prefs.tab === "about") send("about"); if (prefs.tab === "storage") { send("storage"); send("diskusage"); } if (prefs.tab === "network") { send("proxy"); send("dockersock"); send("vmnet"); } if (prefs.tab === "builds") { send("buildwith"); send("buildersettings"); send("nativebuild"); } if (prefs.tab === "appearance") send("shellpath"); if (prefs.tab === "registries") { send("logins"); send("registryconfig"); } if (prefs.tab === "import" && !ui.imp.running) send("importsources"); if (prefs.tab === "diagnostics") diagOpen(); render(); }
   else if (t("[data-stpick]")) { ui.stErr = ""; send("storagepick"); }
   else if (t("[data-streclaim]")) {
     if (WIN) {
@@ -8839,7 +8864,6 @@ $("content").addEventListener("click", (ev) => {
   else if ((el = t("[data-bw]"))) { const v = el.dataset.bw; if (ui.bw && !ui.bw.error && (v !== ui.bw.with || (v === "kiri" && !ui.bw.taken))) { ui.bw = { ...ui.bw, with: v }; send("buildwith", { value: v }); render(); } }
   else if ((el = t("[data-domains]"))) { if (!!+el.dataset.domains !== !!ui.domainsOn) send("domains", { value: !!+el.dataset.domains }); }
   else if ((el = t("[data-https]"))) { if (!!+el.dataset.https !== !!ui.https) send("https", { value: !!+el.dataset.https }); }
-  else if ((el = t("[data-impsrc]"))) { ui.imp.source = el.dataset.impsrc; ui.imp.inv = null; resetPicks(); const s = ui.imp.sources.find((x) => x.id === ui.imp.source); if (s?.running) send("inventory", { name: s.id }); render(); }
   else if (importClick(ev.target)) render();
   else if ((el = t("[data-pxmode]"))) { ui.pxDraft.mode = el.dataset.pxmode; render(); }
   else if ((el = t("[data-pxc]"))) { ui.pxDraft.containers = !!+el.dataset.pxc; render(); }

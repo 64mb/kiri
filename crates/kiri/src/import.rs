@@ -1,4 +1,4 @@
-//! Moving to Kiri from OrbStack or Docker Desktop: images, volumes and
+//! Moving to Kiri from OrbStack, Docker Desktop or Colima: images, volumes and
 //! containers, copied through the docker CLI so each engine speaks its own
 //! API. The source is only read: `docker save` for images, `inspect` for
 //! containers, and for a volume a short-lived official GNU tar helper that
@@ -17,9 +17,12 @@ use serde_json::{Value, json};
 
 use crate::client;
 
-/// The engines Kiri can import from: docker context name, label. Docker
-/// Desktop's context has the same name on Windows; OrbStack is Mac-only.
-pub const SOURCES: &[(&str, &str)] = if cfg!(windows) { &[("desktop-linux", "Docker Desktop")] } else { &[("orbstack", "OrbStack"), ("desktop-linux", "Docker Desktop")] };
+/// standard Docker contexts and their display names
+const SOURCES: &[(&str, &str)] = if cfg!(windows) {
+    &[("desktop-linux", "Docker Desktop")]
+} else {
+    &[("orbstack", "OrbStack"), ("desktop-linux", "Docker Desktop"), ("colima", "Colima")]
+};
 
 // kiri-win builds this file too, where docker_cli() gives a String.
 #[allow(clippy::useless_conversion)]
@@ -43,8 +46,54 @@ fn label(id: &str) -> &str {
     SOURCES.iter().find(|(c, _)| *c == id).map_or(id, |(_, l)| *l)
 }
 
-fn known(source: &str) -> io::Result<&'static str> {
-    SOURCES.iter().find(|(c, _)| *c == source).map(|(c, _)| *c).ok_or_else(|| io::Error::other(format!("unknown source {source}")))
+fn colima_profile(context: &str) -> Option<&str> {
+    let name = context.strip_prefix("colima-")?;
+    (!cfg!(windows) && !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))).then_some(name)
+}
+
+fn known(source: &str) -> io::Result<&str> {
+    if SOURCES.iter().any(|(ctx, _)| *ctx == source) || colima_profile(source).is_some() {
+        Ok(source)
+    } else {
+        Err(io::Error::other(format!("unknown source {source}")))
+    }
+}
+
+fn is_colima_context(name: &str) -> bool {
+    !cfg!(windows) && (name == "colima" || colima_profile(name).is_some())
+}
+
+fn local_source(source: &str) -> io::Result<&str> {
+    let source = known(source)?;
+    if is_colima_context(source) && !colima_contexts().iter().any(|name| name == source) {
+        return Err(io::Error::other(format!("{source} needs a local Colima Docker context")));
+    }
+    Ok(source)
+}
+
+/// discovers additional Colima Docker profiles without contacting their engines
+fn colima_contexts() -> Vec<String> {
+    if cfg!(windows) {
+        return Vec::new();
+    }
+    let Ok(output) = cli().and_then(|mut c| c.args(["context", "ls", "--format", "{{json .}}"]).stderr(Stdio::null()).output()) else {
+        return Vec::new();
+    };
+    if !output.status.success() {
+        return Vec::new();
+    }
+    let mut contexts: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter_map(|context| {
+            let name = context["Name"].as_str()?;
+            let endpoint = context["DockerEndpoint"].as_str()?;
+            (is_colima_context(name) && endpoint.starts_with("unix:///") && endpoint.ends_with("/docker.sock")).then(|| name.to_owned())
+        })
+        .collect();
+    contexts.sort_unstable();
+    contexts.dedup();
+    contexts
 }
 
 /// `docker --context ctx <args>`, its output as JSON lines.
@@ -71,12 +120,12 @@ fn json_lines_found(ctx: &str, args: &[&str]) -> io::Result<Vec<Value>> {
 
 /// Which sources are installed and answering.
 pub fn sources() -> Vec<Value> {
-    SOURCES
-        .iter()
-        .map(|(ctx, label)| {
-            json!({"id": ctx, "label": label, "running": answers(ctx)})
-        })
-        .collect()
+    let built_in = SOURCES.iter().map(|(ctx, label)| json!({"id": ctx, "label": label, "running": answers(ctx)}));
+    let profiles = colima_contexts().into_iter().filter_map(|ctx| {
+        let profile = colima_profile(&ctx)?;
+        Some(json!({"id": ctx, "label": format!("Colima ({profile})"), "running": answers(&ctx)}))
+    });
+    built_in.chain(profiles).collect()
 }
 
 /// A 64-hex name is an anonymous volume: not worth moving by default.
@@ -88,7 +137,7 @@ fn anonymous(name: &str) -> bool {
 /// oldest first, the order they were made in, so one that joins another's
 /// network (`container:`) comes after that one.
 pub fn inventory(source: &str) -> io::Result<Value> {
-    let ctx = known(source)?;
+    let ctx = local_source(source)?;
     let kiri = crate::flavor::CONTEXT.get();
     let mine = |args: &[&str], key: &str| -> Vec<String> {
         json_lines(kiri, args).unwrap_or_default().iter().filter_map(|v| v[key].as_str().map(str::to_owned)).collect()
@@ -248,7 +297,7 @@ fn pipe_with(mut from: Command, mut to: Command, from_ctx: &str, allow_file_chan
 /// has no name, so Kiri would know it only by its id and the container
 /// that names it would not find it (#377): its manifest gets the name.
 pub fn image(source: &str, name: &str) -> io::Result<()> {
-    let ctx = known(source)?;
+    let ctx = local_source(source)?;
     let mut save = cli()?;
     save.args(["--context", ctx, "save", name]);
     let mut load = cli()?;
@@ -734,7 +783,7 @@ pub fn volume(source: &str, name: &str) -> io::Result<()> {
 /// source uses it. A volume Kiri already has files in is left as it is;
 /// one a copy left unfinished is emptied and copied again.
 pub fn volume_with(source: &str, name: &str, force: bool) -> io::Result<()> {
-    let ctx = known(source)?;
+    let ctx = local_source(source)?;
     let kiri = crate::flavor::CONTEXT.get();
     // Reading it below would make it on the source.
     if !has(ctx, "volume", name) {
@@ -917,7 +966,7 @@ static BROUGHT: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(
 /// networks are brought first. `joining`: the containers waiting on this
 /// one for its network, so a loop stops.
 pub fn container_with(source: &str, name: &str, force: bool, joining: &[&str]) -> io::Result<()> {
-    let ctx = known(source)?;
+    let ctx = local_source(source)?;
     let kiri = crate::flavor::CONTEXT.get();
     if joining.contains(&name) {
         return Err(io::Error::other(format!("{name}: the containers {} join each other's network in a loop", joining.join(", "))));
@@ -1679,27 +1728,29 @@ fn create_body_for(info: &Value, mode: &str, networks: Value, windows: bool) -> 
 
 /// Whether `ctx`'s engine answers.
 fn answers(ctx: &str) -> bool {
-    cli().is_ok_and(|mut c| c.args(["--context", ctx, "version", "--format", "{{.Server.Version}}"]).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success()))
+    local_source(ctx).is_ok() && cli().is_ok_and(|mut c| c.args(["--context", ctx, "version", "--format", "{{.Server.Version}}"]).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success()))
 }
 
 /// The engine to import from: the one named, or else the first that
 /// answers. Only the engines that need it are asked (`answers` waits on
 /// each), and one that isn't there gets a plain message instead of docker's
 /// "context not found" (#266).
-fn pick(given: Option<&str>, answers: impl Fn(&str) -> bool) -> io::Result<&'static str> {
+fn pick(given: Option<&str>, answers: impl Fn(&str) -> bool, profiles: impl FnOnce() -> Vec<String>) -> io::Result<String> {
     match given {
         Some(id) => {
             let id = known(id)?;
             if answers(id) {
-                Ok(id)
+                Ok(id.to_owned())
             } else {
                 Err(io::Error::other(format!("{} isn't installed or running here (no docker context \"{id}\" answering)", label(id))))
             }
         }
-        None => SOURCES.iter().map(|(c, _)| *c).find(|c| answers(c)).ok_or_else(|| {
-            let names: Vec<&str> = SOURCES.iter().map(|(_, l)| *l).collect();
-            io::Error::other(format!("nothing to import from: {} isn't installed or running here", names.join(" or ")))
-        }),
+        None => SOURCES.iter().map(|(ctx, _)| *ctx).find(|ctx| answers(ctx)).map(str::to_owned)
+            .or_else(|| profiles().into_iter().find(|ctx| ctx != "colima" && answers(ctx)))
+            .ok_or_else(|| {
+                let names: Vec<&str> = SOURCES.iter().map(|(_, l)| *l).collect();
+                io::Error::other(format!("nothing to import from: {} isn't installed or running here", names.join(" or ")))
+            }),
     }
 }
 
@@ -1707,7 +1758,7 @@ const KINDS: [&str; 3] = ["image", "volume", "container"];
 #[cfg(windows)]
 const USAGE: &str = "usage: kiri import [desktop-linux] [--images] [--volumes] [--containers] [--list | [--force] [image|volume|container NAME]]";
 #[cfg(not(windows))]
-const USAGE: &str = "usage: kiri import [orbstack|desktop-linux] [--images] [--volumes] [--containers] [--list | [--force] [image|volume|container NAME]]";
+const USAGE: &str = "usage: kiri import [orbstack|desktop-linux|colima|colima-PROFILE] [--images] [--volumes] [--containers] [--list | [--force] [image|volume|container NAME]]";
 
 /// Which resource kinds a bulk `kiri import` or `kiri import --list` includes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1796,7 +1847,7 @@ fn ensure_windows_kiri_context() {
     );
 }
 
-/// `kiri import [orbstack|desktop-linux] [--images] [--volumes] [--containers] [--list | [--force] [image|volume|container NAME]]`:
+/// `kiri import [orbstack|desktop-linux|colima|colima-PROFILE] [--images] [--volumes] [--containers] [--list | [--force] [image|volume|container NAME]]`:
 /// one item, or every image, named volume and container Kiri lacks.
 #[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 pub fn run(args: &[String]) -> io::Result<()> {
@@ -1810,7 +1861,8 @@ pub fn run(args: &[String]) -> io::Result<()> {
     let (given, ask, force) = parse(&args)?;
     #[cfg(windows)]
     ensure_windows_kiri_context();
-    let source = pick(given, answers)?;
+    let selected = pick(given, answers, colima_contexts)?;
+    let source = selected.as_str();
     if !matches!(ask, Ask::List(_)) {
         client::check_alive()?;
     }
@@ -2044,23 +2096,34 @@ mod tests {
         let none = |_: &str| false;
         let only_desktop = |c: &str| c == "desktop-linux";
         if cfg!(windows) {
-            assert_eq!(pick(None, none).unwrap_err().to_string(), "nothing to import from: Docker Desktop isn't installed or running here");
+            assert_eq!(pick(None, none, Vec::new).unwrap_err().to_string(), "nothing to import from: Docker Desktop isn't installed or running here");
         } else {
-            assert_eq!(pick(None, none).unwrap_err().to_string(), "nothing to import from: OrbStack or Docker Desktop isn't installed or running here");
-            assert!(pick(Some("orbstack"), only_desktop).is_err());
+            assert_eq!(pick(None, none, Vec::new).unwrap_err().to_string(), "nothing to import from: OrbStack or Docker Desktop or Colima isn't installed or running here");
+            assert!(pick(Some("orbstack"), only_desktop, Vec::new).is_err());
             // Named: only that engine is asked.
             let asked = std::cell::RefCell::new(Vec::new());
-            assert_eq!(pick(Some("desktop-linux"), |c: &str| { asked.borrow_mut().push(c.to_owned()); true }).unwrap(), "desktop-linux");
+            assert_eq!(pick(Some("desktop-linux"), |c: &str| { asked.borrow_mut().push(c.to_owned()); true }, || panic!("listed profiles")).unwrap(), "desktop-linux");
             assert_eq!(*asked.borrow(), ["desktop-linux"]);
             // Not named: stops at the first that answers.
             asked.borrow_mut().clear();
-            assert_eq!(pick(None, |c: &str| { asked.borrow_mut().push(c.to_owned()); true }).unwrap(), "orbstack");
+            assert_eq!(pick(None, |c: &str| { asked.borrow_mut().push(c.to_owned()); true }, || panic!("listed profiles")).unwrap(), "orbstack");
             assert_eq!(*asked.borrow(), ["orbstack"]);
         }
-        assert_eq!(pick(None, only_desktop).unwrap(), "desktop-linux");
-        assert!(pick(Some("desktop-linux"), none).unwrap_err().to_string().starts_with("Docker Desktop isn't installed or running here"));
+        assert_eq!(pick(None, only_desktop, Vec::new).unwrap(), "desktop-linux");
+        assert!(pick(Some("desktop-linux"), none, Vec::new).unwrap_err().to_string().starts_with("Docker Desktop isn't installed or running here"));
         // An unknown source is refused before any engine is asked.
-        assert_eq!(pick(Some("podman"), |_: &str| panic!("asked")).unwrap_err().to_string(), "unknown source podman");
+        assert_eq!(pick(Some("podman"), |_: &str| panic!("asked"), Vec::new).unwrap_err().to_string(), "unknown source podman");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn imports_from_standard_and_named_colima_contexts() {
+        use super::{known, pick};
+        assert_eq!(pick(None, |ctx| ctx == "colima", || panic!("listed profiles")).unwrap(), "colima");
+        assert_eq!(pick(None, |ctx| ctx == "colima-dev", || vec!["colima-dev".into()]).unwrap(), "colima-dev");
+        assert_eq!(pick(Some("colima-dev"), |ctx| ctx == "colima-dev", || panic!("listed profiles")).unwrap(), "colima-dev");
+        assert!(known("colima-").is_err());
+        assert!(known("colima-<invalid>").is_err());
     }
 
     // A kind without exactly one name is a usage error, never "import
