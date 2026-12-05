@@ -1,5 +1,5 @@
 // parity: macos windows linux
-// Values that are always a number or a fixed word (Docker Hub's stars, the share account's sizes, a container's ID,
+// Values that are always a number or a fixed word (Docker Hub's stars, a container's ID,
 // published and Kubernetes ports, USB state, bus and device) still never reach the HTML as markup when an answer, a
 // cache or a host sends text in their place: the helpers coerce to numbers, the rest goes through esc(). What a
 // normal value shows is unchanged.
@@ -71,7 +71,4 @@ t("Kubernetes service ports", () => {
   clean("services");
   eq([...document.querySelectorAll("#content a.port")].map((a) => [a.textContent, a.dataset.open]).find(([, u]) => u === "http://localhost:8080"), ["8080→80", "http://localhost:8080"], "a plain port as before");
 });
-kiri.on({ type: "shareusage", login: "octo", used: EVIL, cap: 5e9, tunnels: 3, rate: EVIL });
-show("share");
-t("the share account's sizes", () => clean("share"));
 report(R);

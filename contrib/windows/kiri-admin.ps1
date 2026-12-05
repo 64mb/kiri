@@ -9,7 +9,7 @@
 # A script file with parameters, not script text in kiri-win.exe handed to
 # PowerShell encoded: an elevated, hidden PowerShell fed an encoded script
 # is what malware droppers do, and Defender's heuristics quarantined a
-# kiri-win.exe that carried that (as update.rs says of kiri.ps1 -Update).
+# kiri-win.exe that carried that.
 param(
   [switch]$Wsl,
   [switch]$Components,

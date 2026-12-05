@@ -40,7 +40,7 @@ kiri.on({ type: "k8s", state: "running", ready: true, context: "kiri",
   pods: [{ ns: "default", name: "web-1", ip: "10.42.0.9", labels: { app: "web" }, status: "Running", phase: "Running", ready: "1/1", allReady: true, restarts: 0, created: "2026-10-28T00:00:00Z",
     containers: [{ name: "c", image: "nginx", ready: true, restarts: 0, state: "running", ports: [{ containerPort: 80, protocol: "TCP" }] }] }] });
 
-for (const v of ["containers", "images", "volumes", "networks", "builds", "pods", "services", "usb", "share", "compose"]) { show(v); sweep(v); }
+for (const v of ["containers", "images", "volumes", "networks", "builds", "pods", "services", "usb", "compose"]) { show(v); sweep(v); }
 // A container's page and its tabs; the Files browser with a folder, a file, the path and a preview.
 show("containers"); openDetail("b1");
 for (const tab of ["overview", "logs", "terminal", "files"]) {

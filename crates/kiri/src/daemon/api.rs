@@ -156,7 +156,7 @@ fn wsl_may(method: &str, path: &str) -> bool {
             | ("POST", "/kiri/registries")
             | ("POST" | "DELETE", "/kiri/domains")
             | ("POST", "/kiri/resources")
-            | ("POST", "/kiri/builder" | "/kiri/builder/update")
+            | ("POST", "/kiri/builder")
             | ("POST", "/kiri/fs-events")
             | ("POST", "/kiri/win-ports")
             | ("PUT", "/kiri/roots/host")
@@ -326,9 +326,7 @@ fn route(req: &Request, engine: &Arc<Engine>, caller: &Caller, w: &mut UnixStrea
         ("POST", "/kiri/storage/reclaim") => return reply(w, super::storage::reclaim(engine), 200),
         ("DELETE", "/kiri/storage/old") => return reply(w, super::storage::remove_old(engine), 200),
         ("GET", "/kiri/builder") => return reply(w, Ok(super::builder::settings_report(engine)), 200),
-        ("GET", "/kiri/builder/check") => return reply(w, super::builder::check_forge_update(), 200),
         ("POST", "/kiri/builder") => return reply(w, super::builder::set_settings(req).map(|()| super::builder::settings_report(engine)), 200),
-        ("POST", "/kiri/builder/update") => return reply(w, super::builder::update_forge(engine), 200),
         ("GET", "/kiri/watch-roots") => return reply(w, Ok(watch_roots(engine)), 200),
         ("POST", "/kiri/fs-events") => return reply(w, fs_events(req, engine), 204),
         ("GET", "/kiri/win-ports") => return reply(w, Ok(win_ports(engine)), 200),
@@ -10691,7 +10689,6 @@ mod resources_disk_tests {
             "DELETE /kiri/domains",
             "POST /kiri/resources",
             "POST /kiri/builder",
-            "POST /kiri/builder/update",
             "POST /kiri/fs-events",
             "POST /kiri/win-ports",
             "PUT /kiri/roots/host",

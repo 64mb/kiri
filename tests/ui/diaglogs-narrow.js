@@ -28,4 +28,14 @@ t("time, level and part stay on one line", () => {
     if (new Set(tops).size !== 1) throw new Error("tops " + tops);
   }
 });
+t("Create report saves locally and can include container names", () => {
+  document.querySelector("[data-dgreport]").click();
+  document.querySelector("[data-rpopt]").click();
+  sent.length = 0;
+  document.querySelector("[data-rpgo]").click();
+  const [cmd] = sent;
+  if (sent.length !== 1 || cmd.type !== "diagreport" || cmd.value.containers !== true) throw new Error(JSON.stringify(sent));
+  kiri.on({ type: "diagreport", path: "~/Desktop/kiri-report.txt" });
+  if (document.getElementById("rp")) throw new Error("report dialog stayed open");
+});
 report(R);

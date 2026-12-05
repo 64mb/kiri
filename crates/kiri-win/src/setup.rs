@@ -309,7 +309,7 @@ enum Wsl {
 const WSL_ANSWER_LIMIT: Duration = Duration::from_secs(15);
 
 fn wsl_check(cmd: &mut Command, limit: Duration) -> Wsl {
-    match crate::update::output_within(cmd, limit) {
+    match crate::wslengine::output_within(cmd, limit) {
         Ok(o) if o.status.success() => Wsl::There,
         Err(e) if e.kind() == io::ErrorKind::TimedOut => Wsl::Silent(e.to_string()),
         _ => Wsl::Missing,
@@ -343,7 +343,7 @@ struct Listing {
 }
 
 fn listing_by(cmd: &mut Command, limit: Duration) -> Listing {
-    let o = match crate::update::output_within(cmd, limit) {
+    let o = match crate::wslengine::output_within(cmd, limit) {
         Ok(o) => o,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Listing { distros: Some(Vec::new()), components_off: false },
         Err(_) => return Listing { distros: None, components_off: false },
@@ -880,7 +880,7 @@ fn install_linux(kind: &str) -> io::Result<()> {
 /// A Windows path as `distro` sees it. Killed after WSL_LIMIT, as the
 /// other calls into WSL to start or restart the engine.
 pub(crate) fn to_wsl(distro: &str, path: &Path) -> io::Result<String> {
-    let out = crate::update::output_within(quiet("wsl.exe").args(["-d", distro, "--", "wslpath", "-a"]).arg(path.to_string_lossy().replace('\\', "/")), crate::update::WSL_LIMIT)?;
+    let out = crate::wslengine::output_within(quiet("wsl.exe").args(["-d", distro, "--", "wslpath", "-a"]).arg(path.to_string_lossy().replace('\\', "/")), crate::wslengine::WSL_LIMIT)?;
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
@@ -1493,7 +1493,7 @@ mod tests {
         assert_eq!(wsl_check(quiet("cmd.exe").args(["/c", "exit 1"]), Duration::from_secs(10)), Wsl::Missing);
         assert_eq!(wsl_check(&mut std::process::Command::new("kiri-no-such-wsl.exe"), Duration::from_secs(10)), Wsl::Missing);
         // The limit a first-run window waits: well under WSL_LIMIT.
-        assert!(super::WSL_ANSWER_LIMIT < crate::update::WSL_LIMIT);
+        assert!(super::WSL_ANSWER_LIMIT < crate::wslengine::WSL_LIMIT);
     }
 
     #[test]

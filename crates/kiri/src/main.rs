@@ -1,9 +1,5 @@
 //! The `kiri` command.
 
-// Share's roots, aliased at the crate root so its crate::roots::trusted()
-// resolves; kiri-win mounts the same file by #[path] instead.
-#[cfg(any(unix, windows))]
-use kiri_image::roots;
 use std::process::ExitCode;
 
 #[cfg(target_os = "macos")]
@@ -121,8 +117,6 @@ mod storage_cli;
 mod vm_cli;
 #[cfg(any(windows, test))]
 mod wsl;
-#[cfg(any(unix, windows))]
-mod share;
 #[cfg(any(target_os = "macos", all(target_os = "linux", feature = "window")))]
 mod ui;
 #[allow(dead_code)]
@@ -151,22 +145,16 @@ const USAGE_LINES: &[&str] = &[
     #[cfg(any(unix, windows))]
     "       kiri build-with [docker|kiri|status]   which builder docker build uses",
     #[cfg(any(unix, windows))]
-    "       kiri builder [use forge|buildkit | check | update]   which builder kiri build uses, and Forge updates",
+    "       kiri builder [use forge|buildkit]   which builder kiri build uses",
     #[cfg(any(unix, windows))]
-    "       kiri forge [check | update | ARGS...]   Forge (kiri-forge) updates and standalone CLI",
+    "       kiri forge [ARGS...]   run the local Forge CLI",
     "       kiri domains [set [--http N] [--https N] | reset]   the *.kiri.local routers' ports",
     "       kiri storage [status | reclaim]   storage location, disk usage, and reclaiming VM disk space",
     "       kiri registry [insecure|mirror] [list | add X... | remove X...]   daemon.json's insecure registries and Docker Hub mirrors",
     "       kiri scan [--json] [--history] <image>   known vulnerabilities in an image, found by Grype",
-    #[cfg(target_os = "macos")]
-    "       kiri update [--check] [--forge] [-y|--yes]   update Kiri or Forge (with a container: docker's update)",
-    #[cfg(any(target_os = "linux", windows))]
-    "       kiri update --check | --forge [-y|--yes]   check for a newer Kiri or update Forge (with a container: docker's update)",
     "       kiri doctor [--json]       whether Kiri works here, and what to run when a part doesn't",
     "       kiri diag logs [-f] [--ui|--engine|--cli] [--errors] [-n N]",
-    "       kiri diag report [--out PATH] [--send]   (a file to send us, tokens taken out)",
-    "       kiri PORT [NAME]           share a local port on the internet (same as kiri share PORT)",
-    "       kiri share PORT|CONTAINER [--name N] | share login | logout | status",
+    "       kiri diag report [--out PATH]   save a local redacted report",
     "       kiri k8s start [--use] | stop | status | delete | set [--lan on|off] [--tls-san NAME,…] [--port N] [--version TAG|default] [--k3s-arg ARG]… [--clear-k3s-args]",
     "       kiri usb [list] | attach DEVICE | detach DEVICE   USB devices for containers, beta (Mac: pass through to the VM)",
     "       kiri machine create NAME [--distro D] | list | shell NAME | stop | delete NAME",
@@ -258,8 +246,6 @@ enum Command<'a> {
     Boot(&'a [String]),
     #[cfg(any(target_os = "macos", windows))]
     Setup(&'a [String]),
-    #[cfg(any(unix, windows))]
-    Share(&'a [String]),
     Start(&'a [String]),
     #[cfg(any(unix, windows))]
     Engine(&'a [String]),
@@ -285,8 +271,6 @@ enum Command<'a> {
     Import(&'a [String]),
     #[cfg(target_os = "macos")]
     Vm(&'a [String]),
-    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
-    Update(&'a [String]),
     #[cfg(unix)]
     Diag(&'a [String]),
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -332,11 +316,6 @@ impl<'a> Command<'a> {
             Some("boot") => Some(Command::Boot(&args[1..])),
             #[cfg(any(target_os = "macos", windows))]
             Some("setup") => Some(Command::Setup(&args[1..])),
-            #[cfg(any(unix, windows))]
-            Some("share") => Some(Command::Share(&args[1..])),
-            // `kiri 3000`: share a port straight away.
-            #[cfg(any(unix, windows))]
-            Some(a) if share::is_shorthand(a) => Some(Command::Share(args)),
             // Bare (or `-h`/`--help`): the window's Start (`kiri start NAME` is docker's start).
             #[cfg(unix)]
             Some("start") if args[1..].iter().all(|a| matches!(a.as_str(), "-h" | "--help")) => Some(Command::Start(&args[1..])),
@@ -367,8 +346,6 @@ impl<'a> Command<'a> {
             Some("import") => Some(Command::Import(&args[1..])),
             #[cfg(target_os = "macos")]
             Some("vm") => Some(Command::Vm(&args[1..])),
-            #[cfg(any(target_os = "macos", target_os = "linux", windows))]
-            Some("update") if !docker::is_container_update(&args[1..]) => Some(Command::Update(&args[1..])),
             #[cfg(unix)]
             Some("diag") => Some(Command::Diag(&args[1..])),
             #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -554,8 +531,6 @@ fn main() -> ExitCode {
         Some(Command::Setup(rest)) => setup::run(rest),
         #[cfg(windows)]
         Some(Command::Setup(rest)) => setup_win::run(rest),
-        #[cfg(any(unix, windows))]
-        Some(Command::Share(rest)) => share::run(rest),
         #[cfg(unix)]
         Some(Command::Start(rest)) => {
             if !rest.is_empty() {
@@ -591,8 +566,6 @@ fn main() -> ExitCode {
         Some(Command::Import(rest)) => import::run(rest),
         #[cfg(target_os = "macos")]
         Some(Command::Vm(rest)) => vm_cli::run(rest),
-        #[cfg(any(target_os = "macos", target_os = "linux", windows))]
-        Some(Command::Update(rest)) => update::run(rest),
         #[cfg(unix)]
         Some(Command::Diag(rest)) => diag::run(rest),
         #[cfg(any(target_os = "macos", all(target_os = "linux", feature = "window")))]
@@ -762,13 +735,13 @@ mod tests {
     fn usage_lists_only_commands_for_this_os() {
         let help = usage();
         let cmds = advertised_subcommands(&help);
-        for common in ["COMMAND", "start", "engine", "doctor", "domains", "storage", "registry", "scan", "diag", "PORT", "share", "k8s", "usb", "machine"] {
+        for common in ["COMMAND", "start", "engine", "doctor", "domains", "storage", "registry", "scan", "diag", "k8s", "usb", "machine"] {
             assert!(cmds.contains(&common), "help missing `{common}`:\n{help}");
         }
         assert!(help.contains("kiri storage [status | reclaim]"), "help missing `kiri storage`:\n{help}");
         #[cfg(unix)]
         {
-            for unix_cmd in ["daemon", "ui", "build-with", "update", "raw"] {
+            for unix_cmd in ["daemon", "ui", "build-with", "raw"] {
                 assert!(cmds.contains(&unix_cmd), "unix help missing `{unix_cmd}`:\n{help}");
             }
             assert!(
@@ -778,33 +751,27 @@ mod tests {
         }
         #[cfg(target_os = "macos")]
         {
-            for mac_cmd in ["setup", "update", "vm", "import", "bench", "boot"] {
+            for mac_cmd in ["setup", "vm", "import", "bench", "boot"] {
                 assert!(cmds.contains(&mac_cmd), "macOS help missing `{mac_cmd}`:\n{help}");
             }
             assert!(
                 help.contains("kiri setup [--use] [--no-agent] [--no-profiles] | kiri setup --uninstall"),
                 "macOS help missing `kiri setup` flags:\n{help}"
             );
-            assert!(help.contains("kiri update [--check]"), "macOS help missing `kiri update [--check]`:\n{help}");
             assert!(!cmds.contains(&"bridge"), "macOS help must not list Linux-only `bridge`:\n{help}");
         }
         #[cfg(target_os = "linux")]
         {
             assert!(cmds.contains(&"bridge"), "Linux help missing `bridge`:\n{help}");
-            assert!(cmds.contains(&"update"), "Linux help missing `update`:\n{help}");
-            assert!(help.contains("kiri update --check"), "Linux help missing `kiri update --check`:\n{help}");
-            assert!(!help.contains("kiri update [--check]"), "Linux help must not list macOS `kiri update [--check]`:\n{help}");
             for mac_cmd in ["setup", "vm", "import", "bench", "boot"] {
                 assert!(!cmds.contains(&mac_cmd), "Linux help must not list macOS-only `{mac_cmd}`:\n{help}");
             }
         }
         #[cfg(windows)]
         {
-            for win_cmd in ["setup", "build-with", "forge", "import", "update"] {
+            for win_cmd in ["setup", "build-with", "forge", "import"] {
                 assert!(cmds.contains(&win_cmd), "Windows help missing `{win_cmd}`:\n{help}");
             }
-            assert!(help.contains("kiri update --check"), "Windows help missing `kiri update --check`:\n{help}");
-            assert!(!help.contains("kiri update [--check]"), "Windows help must not list macOS `kiri update [--check]`:\n{help}");
             assert!(
                 help.contains("kiri import [desktop-linux] [--images] [--volumes] [--containers]"),
                 "Windows help missing `kiri import [desktop-linux] [--images] [--volumes] [--containers]`:\n{help}"
@@ -830,10 +797,6 @@ mod tests {
                 "COMMAND" => {
                     let args = ["run".to_owned()];
                     assert!(matches!(Command::parse(&args), Some(Command::Docker(_))));
-                }
-                "PORT" => {
-                    let args = ["3000".to_owned()];
-                    assert!(matches!(Command::parse(&args), Some(Command::Share(_))));
                 }
                 "raw" => {
                     for part in rest.split('|') {
@@ -884,15 +847,6 @@ mod tests {
             assert_eq!(Command::parse(&["raw".to_owned()]), Some(Command::RawInvalid));
         }
 
-        #[cfg(any(target_os = "macos", target_os = "linux", windows))]
-        for args in [
-            vec!["update".to_owned()],
-            vec!["update".to_owned(), "--check".to_owned()],
-            vec!["update".to_owned(), "--help".to_owned()],
-            vec!["update".to_owned(), "-h".to_owned()],
-        ] {
-            assert!(matches!(Command::parse(&args), Some(Command::Update(_))), "expected Command::Update for {args:?}");
-        }
         let container_update = ["update".to_owned(), "--memory".to_owned(), "256m".to_owned(), "web".to_owned()];
         assert!(matches!(Command::parse(&container_update), Some(Command::Docker(_))));
         #[cfg(target_os = "macos")]
@@ -906,7 +860,7 @@ mod tests {
             for unix_cmd in ["bridge", "ui", "vm", "bench", "boot", "raw"] {
                 assert!(parse(&[unix_cmd]).is_none(), "`kiri {unix_cmd}` should not dispatch on Windows");
             }
-            for win_cmd in ["setup", "build-with", "forge", "import", "update"] {
+            for win_cmd in ["setup", "build-with", "forge", "import"] {
                 assert!(parse(&[win_cmd]).is_some(), "`kiri {win_cmd}` must dispatch on Windows");
             }
             let daemon_args = ["daemon".to_owned()];
@@ -978,8 +932,6 @@ mod tests {
         let mut subcommands: Vec<&[&str]> = vec![
             &["daemon"],
             &["start"],
-            &["share"],
-            &["3000"],
             &["build-with"],
             &["domains"],
             &["doctor"],
@@ -999,8 +951,6 @@ mod tests {
             &["diag", "logs"],
             &["diag", "report"],
         ];
-        #[cfg(any(target_os = "macos", target_os = "linux", windows))]
-        subcommands.push(&["update"]);
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         {
             subcommands.push(&["ui"]);

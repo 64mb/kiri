@@ -32,6 +32,11 @@ pub fn dev() -> bool {
     flavor().is_some()
 }
 
+/// uses the isolated offline app's settings
+pub fn offline() -> bool {
+    flavor() == Some("offline")
+}
+
 /// `Some("")` for Kiri Dev, `Some("builds")` for Kiri Builds, `None` for Kiri.
 fn flavor() -> Option<&'static str> {
     static FLAVOR: OnceLock<Option<String>> = OnceLock::new();

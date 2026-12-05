@@ -19,7 +19,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 use objc2_web_kit::{WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate, WKScriptMessage, WKScriptMessageHandler, WKUserContentController, WKWebView, WKWebViewConfiguration};
 
-use super::{Cmd, PAGE, diag, emit, engine, json_str, menu_state, prefs, reopen_after_exit, update_check};
+use super::{Cmd, PAGE, emit, engine, json_str, menu_state, prefs};
 
 thread_local! {
     /// The page, reachable from closures the engine thread schedules on the
@@ -50,17 +50,6 @@ thread_local! {
 /// sidebar section to open on.
 pub fn run(autostart: bool, view: Option<String>) -> io::Result<()> {
     let mtm = MainThreadMarker::new().ok_or_else(|| io::Error::other("kiri ui must run on the main thread"))?;
-    // An update Later staged that the last quit didn't install: in now, and
-    // the new app opens in this one's place.
-    if crate::update::staged().is_some() {
-        match crate::update::install_staged() {
-            Ok(_) => {
-                reopen_after_exit();
-                return Ok(());
-            }
-            Err(e) => diag::error!("the staged update did not install", error = e),
-        }
-    }
     let (tx, rx) = mpsc::channel();
     let engine_tx = tx.clone();
     let engine = std::thread::Builder::new().name("kiri-engine".into()).spawn(move || engine(rx, engine_tx))?;
@@ -387,7 +376,6 @@ fn main_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
         }
     };
     let app_menu = NSMenu::new(mtm);
-    app_menu.addItem(&item(&tr("Check for Updates…"), sel!(checkForUpdates:), ""));
     app_menu.addItem(&NSMenuItem::separatorItem(mtm));
     app_menu.addItem(&item(&tr("Settings…"), sel!(openSettings:), ","));
     app_menu.addItem(&NSMenuItem::separatorItem(mtm));
@@ -461,15 +449,6 @@ pub(super) fn eval(js: String) {
                 unsafe { webview.evaluateJavaScript_completionHandler(&js, None) };
             }
         });
-    });
-}
-
-/// Quits the app, from any thread.
-pub(super) fn quit() {
-    DispatchQueue::main().exec_async(|| {
-        if let Some(mtm) = MainThreadMarker::new() {
-            NSApplication::sharedApplication(mtm).terminate(None);
-        }
     });
 }
 
@@ -759,20 +738,6 @@ define_class!(
             if let Some(engine) = self.ivars().engine.borrow_mut().take() {
                 let _ = engine.join();
             }
-            // Later: a downloaded update goes in as the window quits, and
-            // the engine moves to it now, not at the next login.
-            if !super::update_in_flight() && crate::update::staged().is_some() {
-                match crate::update::install_staged() {
-                    Ok(version) => {
-                        if !super::stop_on_quit()
-                            && let Err(e) = crate::update::restart_engine(&version)
-                        {
-                            diag::error!("the engine did not restart on the update", version = version, error = e);
-                        }
-                    }
-                    Err(e) => diag::error!("the update did not install", error = e),
-                }
-            }
         }
     }
 
@@ -812,14 +777,6 @@ define_class!(
         fn open_settings(&self, _sender: Option<&AnyObject>) {
             show_window(self.mtm());
             emit(r#"{"type":"view","view":"settings"}"#.to_owned());
-        }
-
-        /// Kiri → Check for Updates…: asks now, and shows the card again
-        /// even for a version that was skipped or snoozed.
-        #[unsafe(method(checkForUpdates:))]
-        fn check_for_updates(&self, _sender: Option<&AnyObject>) {
-            show_window(self.mtm());
-            std::thread::spawn(|| update_check(true));
         }
 
         /// ⌘W: the page closes the terminal's pane when it has the focus,

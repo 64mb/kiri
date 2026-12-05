@@ -75,7 +75,7 @@ t("a project's row: its stack tile, its name (a link to its page) and its line; 
 t("the same columns (no box), header and row heights, tile and cell padding", () => {
   const now = look();
   eq(now, wasLook, "looks");
-  eq(now.cols, ["Name", "State", "Ports", "Share", "Size", "Created", "Actions"], "columns");
+  eq(now.cols, ["Name", "State", "Ports", "Size", "Created", "Actions"], "columns");
   // A member's tile is 24px under its project's 30px stack; Not created and notice rows under a project the same.
   const sz = (el) => [el.offsetWidth, el.offsetHeight];
   eq([sz(row("b1").querySelector(".tile")), sz(grp("blog").querySelector(".tile")), sz($c('tr.unmade[data-svc="mailer"] .tile')), sz($c("tr.warnrow .tile"))], [[24, 24], [30, 30], [24, 24], [24, 24]], "tiles");
@@ -93,10 +93,10 @@ t("a project's containers have no Remove: no trash, none in ⋯, Show in compose
 t("replicas: one row each", () => {
   eq(["s1", "s2", "s3"].map((k) => row(k)?.querySelector(".link").textContent), ["shop-api-1", "shop-api-2", "shop-api-3"], "api-1..3");
 });
-t("a service with no container: Not created, its tile and image, Share grey, Size and Created —, Start is Apply's", () => {
+t("a service with no container: Not created, its tile and image, Size and Created —, Start is Apply's", () => {
   const r = $c('tr.unmade[data-cmpsvc="shop"][data-svc="mailer"]');
   eq([r.matches(".member"), !!r.querySelector(".tree.last"), r.previousElementSibling.dataset.key, r.querySelector(".link").textContent, r.querySelector(".sub-name").textContent], [true, true, "s4", "mailer", "axllent/mailpit:latest"], "row");
-  eq([r.querySelector(".col-state").textContent, r.querySelector(".pill").className, r.querySelector(".shc").className, r.querySelector(".shc").title, r.cells[4].textContent, r.cells[5].textContent], ["Not created", "pill created", "shc off", "Start it to share it", "—", "—"], "cells");
+  eq([r.querySelector(".col-state").textContent, r.querySelector(".pill").className, r.cells[3].textContent, r.cells[4].textContent], ["Not created", "pill created", "—", "—"], "cells");
   const play = r.querySelector('.go[aria-label="Apply the compose file to create it"]');
   eq([btns(r), play.disabled, play.title], [["Apply the compose file to create it", "Apply the compose file to create it", "More actions for mailer"], true, "Apply the compose file to create it"], "buttons");
   eq(r.offsetHeight, row("s4").offsetHeight, "as tall as a container's row");
@@ -147,7 +147,7 @@ t("the name opens the project's page; the rest of the row folds it, and the fold
 t("the project's Services tab: the same rows, no project row, no boxes, the same columns", () => {
   cmpOpen("shop"); cmp.tab = "services"; render();
   const tbl = $c("table[data-view=cmpsvcs]");
-  eq([...tbl.tHead.rows[0].cells].map((c) => c.firstChild.textContent), ["Name", "State", "Ports", "Share", "Size", "Created", "Actions"], "columns");
+  eq([...tbl.tHead.rows[0].cells].map((c) => c.firstChild.textContent), ["Name", "State", "Ports", "Size", "Created", "Actions"], "columns");
   eq([...tbl.tBodies[0].rows].map((r) => r.dataset.key || r.dataset.svc), ["s1", "s2", "s3", "s4", "mailer"], "rows");
   eq([tbl.querySelectorAll(".ck, tr.group, [data-c=remove]").length, btns(row("s1")).length], [0, 3], "no boxes, no Remove");
   eq([row("s1").querySelector(".tile").offsetWidth, row("s1").querySelector(".tile").offsetHeight, row("s1").offsetHeight], [24, 24, wasLook.row], "the list's tile and height");

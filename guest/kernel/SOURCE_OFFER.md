@@ -5,9 +5,9 @@ ramdisk includes user-space ext4 filesystem repair and resize tools from
 `e2fsprogs` (GPL-2.0-or-later and LGPL-2.0-or-later) and `util-linux`
 (`libblkid`, LGPL-2.1-or-later; `libuuid`, BSD-3-Clause). For every Kiri
 release, the complete corresponding source for the bundled kernel and guest
-filesystem tools is available from the same download site as the release:
+filesystem tools is available from the same GitHub release as the app:
 
-`https://download.runkiri.com/Kiri-VERSION-kernel-source.tar.xz`
+`https://github.com/64mb/kiri/releases/download/VERSION/Kiri-Offline-VERSION-kernel-source.tar.xz`
 
 Replace `VERSION` with the Kiri release version. The archive contains the exact
 upstream Linux release, all Kiri patches already applied, the kernel
@@ -16,7 +16,7 @@ configuration, the build inputs, and the exact upstream `e2fsprogs` and
 the guest binaries). It is also reproducible from this checkout with:
 
 ```sh
-scripts/ci/kernel-source.sh target/Kiri-VERSION-kernel-source.tar.xz
+scripts/ci/kernel-source.sh target/Kiri-Offline-VERSION-kernel-source.tar.xz
 ```
 
 This offer to provide the corresponding source is valid for three years from

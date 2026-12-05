@@ -2,8 +2,8 @@
 //! vulnerabilities from the terminal. The same scan the window's Security
 //! tab runs (`crate::scan`): Grype reads the image through an OCI layout of
 //! the store's own blobs, so the VM isn't woken and nothing is uploaded.
-//! The first scan downloads Grype and its database (about 230 MB, 3 GB
-//! unpacked), kept for every scan after.
+//! Grype and its vulnerability database must already be installed in the
+//! image store's `scanner/` directory; scans never update either online.
 //!
 //! On Windows this runs inside WSL by the engine's own `kiri` (`wsl.rs`).
 //! On a Linux host running the `kiri` system service (`/run/kiri/docker.sock`),

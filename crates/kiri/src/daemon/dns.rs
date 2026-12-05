@@ -37,7 +37,7 @@ pub fn start() -> io::Result<()> {
 
 /// True when macOS will send `*.kiri.local` lookups to Kiri.
 pub fn installed() -> bool {
-    std::fs::read_to_string(RESOLVER).is_ok_and(|s| s.contains(&format!("port {PORT}")))
+    !crate::flavor::dev() && std::fs::read_to_string(RESOLVER).is_ok_and(|s| s.contains(&format!("port {PORT}")))
 }
 
 /// One reply for one query: A → 127.0.0.1 under kiri.local, an empty answer

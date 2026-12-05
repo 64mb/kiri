@@ -600,7 +600,7 @@ function trn(n, one, other, vars) { var s = isOne(n) ? one : other, v = { n: n }
       default: return { cls: '', html: /* welcome */
         '<div class="hero lgx">' + ART.welcome + '<div class="hero-t"><h1 class="xl" tabindex="-1">' + tr("Welcome to Kiri") + '</h1><p class="lede lg">' + tr("Kiri runs Linux containers on Windows without Docker Desktop. It needs Windows Subsystem for Linux (WSL), Microsoft's own way to run Linux, which this PC doesn't have yet.") + '</p></div></div>' +
         '<section class="size">' + ART.download + '<div class="size-t"><span class="size-n">' + (isNum(sz.wsl) ? mb(sz.wsl) : '—') + '</span><span class="size-s">' + tr("WSL, downloaded from Microsoft") + '</span></div></section>' +
-        ERR + '<div class="foot"><a href="https://learn.microsoft.com/windows/wsl/about" data-open>' + tr("What is WSL?") + '</a><span class="grow"></span>' +
+        ERR + '<div class="foot"><span class="grow"></span>' +
         '<button type="button" class="btn" data-cmd="setup-quit">' + tr("Quit") + '</button><button type="button" class="btn primary" data-cmd="setup-install-wsl">' + tr("Install WSL") + '</button></div>' };
     }
   }

@@ -1,7 +1,7 @@
 //! Putting the engine this app installed into its WSL distro: the binaries,
 //! and in Kiri Linux its start script and wsl.conf (whose boot command
 //! starts the engine whenever WSL boots the distro). The script is built
-//! here and run by crates/kiri-win/src/update.rs; tested on any host.
+//! here and run by crates/kiri-win/src/wslengine.rs; tested on any host.
 
 use std::path::Path;
 use std::sync::{Mutex, TryLockError};

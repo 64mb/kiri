@@ -15,7 +15,7 @@ const box = (sel) => { const el = typeof sel === "string" ? document.querySelect
 const leftToRight = () => {
   const out = [];
   for (const el of document.querySelectorAll("body *")) {
-    if (el.closest("[hidden], script, style, svg, .console, .xterm, .term, pre, .yard, .is-art, .sh-lane, .lcloud") || !el.getClientRects().length) continue;
+    if (el.closest("[hidden], script, style, svg, .console, .xterm, .term, pre, .yard, .is-art, .lcloud") || !el.getClientRects().length) continue;
     const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join(" ").replace(/\u2068[^\u2069]*\u2069/g, " ");
     const first = own.match(/[A-Za-z\u00C0-\u024F\u0600-\u06FF\u200F]/)?.[0];
     if (/[\u0600-\u06FF]/.test(own) && /[A-Za-z\u00C0-\u024F]/.test(first)) out.push(own.trim().replace(/\s+/g, " ").slice(0, 60));
@@ -136,9 +136,6 @@ t("a line the page joins itself keeps its Arabic words in order", () => {
   // The engine's name is Arabic words around a Latin one: an island, after docker and its arrow.
   const chip = document.querySelector(".statusbar .ctx-warn").textContent;
   if (!chip.includes("docker → \u2068" + tr("Docker's default engine") + "\u2069")) throw new Error("the status bar: " + JSON.stringify(chip));
-  // A link whose container has gone: the arrow points left, the way the row reads.
-  const gone = shTarget({ source: "old-web", target: "localhost:8080" });
-  if (!gone.includes("\u200F← localhost:8080")) throw new Error("a link's target: " + gone);
 });
 t("a dialog's two buttons run right to left: Cancel first, on the right", () => {
   containerAction("remove", ui.containers[0].Id);
@@ -149,7 +146,7 @@ t("a dialog's two buttons run right to left: Cancel first, on the right", () => 
   if (!ok) throw new Error("Cancel is left of the action");
   if (ltr.length) throw new Error("in the dialog: " + ltr.map((s) => JSON.stringify(s)).join(", "));
 });
-for (const v of ["containers", "images", "volumes", "networks", "builds", "share"]) { show(v); check(`the ${v} view`); }
+for (const v of ["containers", "images", "volumes", "networks", "builds"]) { show(v); check(`the ${v} view`); }
 show("usb");
 kiri.on({ type: "usb", can: "attach", devices: [
   { key: "a", name: "CP2102N", id: "10c4:ea60", speed: "full", state: "kiri", kind: "serial" },
@@ -185,7 +182,7 @@ t("English again from Settings: left to right, as before", () => {
   if (/[\u200F\u2068\u2069]/.test(tr("of {cap}", { cap: "5.0 GB" }))) throw new Error("marks left in English");
   if (document.querySelector("[dir=auto]")) throw new Error("dir=auto left on " + document.querySelector("[dir=auto]").className);
   show("compose");
-  const joined = document.querySelector("tr.group .sub-name").textContent + document.querySelector(".statusbar .ctx-warn").textContent + shTarget({ source: "old-web", target: "localhost:8080" });
+  const joined = document.querySelector("tr.group .sub-name").textContent + document.querySelector(".statusbar .ctx-warn").textContent;
   if (/[\u200F\u2068\u2069←]/.test(joined) || !joined.includes("docker → Docker's default engine")) throw new Error("the joined lines: " + JSON.stringify(joined));
   if (getComputedStyle(document.querySelector("th:not(.ck)")).textAlign !== "left") throw new Error("headings didn't go back");
 });

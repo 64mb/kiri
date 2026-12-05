@@ -1,97 +1,23 @@
-<div align="center">
+# Kiri Offline
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="brand/logo/kiri-horizontal-dark.svg">
-    <img src="brand/logo/kiri-horizontal-light.svg" alt="Kiri" width="300">
-  </picture>
-</p>
+A downstream fork of [Kiri](https://github.com/libracoder/kiri) for running
+containers on your machine. It removes Kiri Cloud accounts and public
+tunnels, diagnostics uploads, and automatic Kiri and Forge updates.
+Diagnostic reports are saved locally. Container networking and Docker
+registry operations remain available when you choose to use them.
 
-<h1>Kiri: a tiny, fast container runtime for macOS, Windows and Linux</h1>
+## Install on Apple silicon
 
-<p>Docker Desktop is slow to start and heavy when idle. Kiri is a lightweight replacement written in Rust. It runs your Docker images and works with the <code>docker</code> CLI, Compose and buildx you already use.</p>
+Download the macOS ARM64 archive from [GitHub Releases](https://github.com/64mb/kiri/releases),
+verify it against the published SHA-256 checksum, and move the app from the
+archive to Applications. Open it to set up the `kiri-offline` Docker context.
+The release archive uses an ad-hoc code signature. Use
+`~/.kiri-offline/bin/kiri` for fork-specific commands. The app also places
+its Docker CLI at `~/.kiri-offline/bin/docker` for systems without one.
+For local container names, set separate ports in **Settings → Domains**
+and use `<name>.kiri.localhost`.
 
-<p align="center">
-  <a href="https://github.com/libracoder/kiri/actions/workflows/ui-tests.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/libracoder/kiri/ui-tests.yml?branch=main&style=for-the-badge&label=CI" alt="CI status"></a>
-  <a href="https://github.com/libracoder/kiri/releases/latest"><img src="https://img.shields.io/github/v/release/libracoder/kiri?style=for-the-badge&label=release&color=2f6feb" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg?style=for-the-badge" alt="Apache 2.0 License"></a>
-  <a href="https://discord.gg/K5A8wuqcC"><img src="https://img.shields.io/badge/Discord-Join%20Us-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
-  <a href="crates/kiri/src/ui/lang"><img src="https://img.shields.io/badge/languages-42-2ea043?style=for-the-badge" alt="42 languages"></a>
-</p>
-
-<p align="center">
-  <strong>
-    <a href="#quick-start">Quickstart</a> ·
-    <a href="https://docs.runkiri.com">Docs</a> ·
-    <a href="docs/features.md">Features</a> ·
-    <a href="https://runkiri.com/releases/">Download</a> ·
-    <a href="SECURITY.md">Security</a> ·
-    <a href="README.zh-CN.md">简体中文</a>
-  </strong>
-</p>
-
-<p align="center">
-  <img src="docs/images/kiri-window.png" alt="The Kiri window, showing containers grouped by Compose project with their state, ports, local domains and size" width="900">
-</p>
-
-</div>
-
----
-
-## Before you begin
-
-Make sure you have one of:
-
-- macOS 14 or later, on Apple silicon or Intel
-- Windows 10 or 11 with WSL 2, on x86-64 or Arm
-- Linux (Ubuntu, Fedora and others)
-
-## Step 1: Install and start Kiri
-
-macOS, with Homebrew:
-
-```bash
-brew install --cask libracoder/kiri/kiri   # desktop app in /Applications
-# or headless CLI + daemon service:
-brew install libracoder/kiri/kiri && brew services start kiri && kiri setup
-```
-
-Or download the installer for your system:
-
-| Platform | Get it |
-|----------|--------|
-| macOS 14+ (Apple silicon or Intel) | `.dmg` from [runkiri.com/releases](https://runkiri.com/releases/), `brew install --cask libracoder/kiri/kiri` (app), or `brew install libracoder/kiri/kiri` (CLI formula) |
-| Windows 10 and 11 (x86-64 or Arm, through WSL 2) | `.msi` from [runkiri.com/releases](https://runkiri.com/releases/) |
-| Linux (Ubuntu, Fedora, NixOS and others) | `.deb` or `.rpm` from [runkiri.com/releases](https://runkiri.com/releases/), or `github:libracoder/kiri` Nix flake (`services.kiri.enable = true;`) |
-
-The first time you open Kiri, it sets up a `kiri` Docker context. Kiri updates itself, and checks each new release's signature first.
-
-Then run your first container:
-
-```bash
-docker --context kiri run --rm alpine echo hello
-```
-
----
-
-## Table of Contents
-
-- [Before you begin](#before-you-begin)
-- [Install and start Kiri](#step-1-install-and-start-kiri)
-- [Why Kiri?](#why-kiri)
-- [Quick Start](#quick-start)
-- [Features](#features)
-- [Docker commands](#docker-commands)
-- [Benchmarks](#benchmarks)
-- [Comparison](#comparison)
-- [How Kiri Works](#how-kiri-works)
-- [Documentation](#documentation)
-- [Roadmap](#roadmap)
-- [Community](#community)
-- [Security](#security)
-- [License](#license)
-
----
+See [building a release](RELEASES.md) for source build instructions.
 
 ## Why Kiri?
 
@@ -102,7 +28,7 @@ comes from the Igbo word *ntakịrị*, "small".
 - **Fast**: a container starts and exits in about 2.5 ms through the Docker API. That's around 80 times faster than Docker Desktop.
 - **Light**: the VM sleeps after 60 s idle, the daemon stays at about 15 MB, and it wakes in about 0.15 s.
 - **Compatible**: `docker`, Compose, buildx, `docker login` and amd64 images through Rosetta.
-- **Local domains**: `http://<name>.kiri.local`, with HTTPS from Kiri's own certificate authority.
+- **Local domains**: `http://<name>.kiri.localhost:<port>`, on the configured local HTTP port.
 - **More than containers**: a one-command Kubernetes cluster and Linux machines.
 - **A native window** for containers, images, volumes and networks, plus a menu bar item.
 - **In your language**: the window comes in 42 languages, on macOS, Windows and Linux alike.
@@ -111,10 +37,13 @@ comes from the Igbo word *ntakịrị*, "small".
 
 ## Quick Start
 
+For the examples below, put the fork's CLI first in this terminal.
+
 ```sh
-docker --context kiri run --rm alpine echo hello
-docker --context kiri compose up -d
-kiri k8s start                      # single-node Kubernetes as the `kiri` kubectl context
+export PATH="$HOME/.kiri-offline/bin:$PATH"
+docker --context kiri-offline run --rm alpine echo hello
+docker --context kiri-offline compose up -d
+kiri k8s start                      # single-node Kubernetes as the `kiri-offline` kubectl context
 kiri machine create dev --distro ubuntu && kiri machine shell dev
 kiri import                         # bring images, volumes and containers over from OrbStack or Docker Desktop
 ```
@@ -131,19 +60,17 @@ Docker's commands also work as `kiri` commands (`kiri run`, `kiri ps`,
 | **Containers** | The full lifecycle: `run`, `exec`, `logs`, `attach`, `stop`, `kill`, `restart`, `pause`, `update`, `stats`, `top`, `diff`, `export`, `commit` and `cp` both ways. Records survive a daemon restart. |
 | **Limits and security** | `--memory`, `--cpus`, `--pids-limit`, `--shm-size`. Docker's default capabilities and a default seccomp filter, `--cap-add`/`--cap-drop`, `--privileged`, `--read-only`, `no-new-privileges`. |
 | **Networking** | A default bridge, user networks with DNS by name and alias, `-p`/`-P` for TCP and UDP, `--network host\|none\|container:<name>`, IPAM (`--subnet`, `--gateway`, `--ip`), IPv6, `host.docker.internal`. |
-| **Local domains** | `http://<name>.kiri.local` for every container and `<service>.<project>.kiri.local` for Compose, with HTTPS from Kiri's own certificate authority. |
+| **Local domains** | `<name>.kiri.localhost` and `<service>.<project>.kiri.localhost` on configured ports. |
 | **Storage** | Named and anonymous volumes, bind mounts of host paths, `--tmpfs`, `--mount`. |
 | **Images** | `pull`, `push`, `tag`, `save`, `load`, `history`, `search`, with `docker login` credentials. amd64 images run through Rosetta on Apple silicon. |
 | **Builds** | `docker build` and `buildx build` through BuildKit, which stops when idle. |
 | **Compose** | `up`, `down`, `ps`, `logs`, `exec`, multiple networks, events. Projects are grouped in the window. |
-| **Kubernetes** | `kiri k8s start`: a single-node k3s cluster, ready in about 20 s, as the `kiri` kubectl context. LoadBalancer services are published on `localhost`. |
+| **Kubernetes** | `kiri k8s start`: a single-node k3s cluster, ready in about 20 s, as the `kiri-offline` kubectl context. LoadBalancer services are published on `localhost`. |
 | **Linux machines** | `kiri machine create dev --distro ubuntu`: your user, sudo and your home folder at the same path, with systemd if you want it. |
-| **Share** | `kiri share 3000` puts a local port or a container on the internet. |
 | **USB devices (beta)** | Hand a serial adapter, a Zigbee stick or a development board to your containers. |
 | **Memory** | A balloon gives unused memory back while running, and the VM sleeps after 60 s idle. |
 | **The window** | Containers, images, volumes and networks, each container with live logs, a command line and its files. A menu bar item shows what's running. |
 | **Import** | `kiri import` brings images, volumes and containers over from OrbStack or Docker Desktop. |
-| **Updates** | Kiri updates itself after checking each release's SHA-256 and signature. |
 
 Every flag and the known issues are in **[docs/features.md](docs/features.md)**.
 
@@ -155,7 +82,7 @@ Kiri speaks the Docker Engine API, so the `docker` CLI you already have works
 against it. Pick the context once and nothing else changes:
 
 ```bash
-docker context use kiri
+docker context use kiri-offline
 ```
 
 | Area | Commands that work |
@@ -171,7 +98,7 @@ docker context use kiri
 The same commands work as `kiri` commands and always target Kiri:
 
 ```bash
-kiri run -d --name web -p 8080:80 nginx     # then open http://web.kiri.local
+kiri run -d --name web -p 8080:80 nginx     # then open http://localhost:8080
 kiri ps
 kiri logs -f web
 kiri exec -it web sh
@@ -186,19 +113,17 @@ Kiri's own commands:
 | `kiri start` | Start Kiri again after a Stop, as Start in the window does |
 | `kiri k8s start \| stop \| status [--json] \| delete` | A single-node Kubernetes cluster |
 | `kiri machine create NAME [--distro D] \| list [--json] \| shell NAME \| stop \| delete NAME` | Linux machines |
-| `kiri share PORT\|CONTAINER [--name N]` | Share a local port or container on the internet |
 | `kiri import [orbstack \| desktop-linux]` | Bring images, volumes and containers over |
 | `kiri domains [set --http N --https N \| reset] [--json]` | The ports local domains answer on |
 | `kiri usb [list [--json]] \| attach DEVICE \| detach DEVICE` | USB devices for containers (beta) |
 | `kiri build-with [docker \| kiri]` | Which builder `docker build` uses |
 | `kiri builder use [kiri \| buildkit]` | Which builder `kiri build` uses: Kiri's own builder in the engine (`kiri`, off by default; a build it cannot do yet goes to BuildKit), or Kiri's BuildKit (`buildkit`). `kiri build --builder kiri\|buildkit` picks for one build. It does not change `docker build` |
-| `kiri update [--check]` | Install the newest release |
 | `kiri doctor [--json]` | Whether Kiri works here, one line per part, and what to run when one doesn't |
 | `kiri diag logs \| report` | Logs, and a report file to send with a bug |
 | `kiri bench [--runs N] [--network none\|bridge]` | Measure container start on your machine |
 | `kiri ui` | Open the window |
 
-`--json` prints one line of JSON for scripts, as the window gets it; `kiri registry` and `kiri share status` take it too.
+`--json` prints one line of JSON for scripts, as the window gets it; `kiri registry` takes it too.
 
 ---
 
@@ -314,55 +239,15 @@ cgroup. There's no runc, no shim and no dockerd. More detail is in
 
 ## Documentation
 
-- [docs.runkiri.com](https://docs.runkiri.com): guides for every feature
 - [Features](docs/features.md): everything supported today, release files and known issues
 - [Development](docs/development.md): building, running from source, architecture and repository layout
 - [Release notes](docs/releases)
 
 ---
 
-## Roadmap
-
-Next are more ways to share (Tailscale and Cloudflare Tunnel, in 0.3.0) and
-Coolify support (0.4.0). See [ROADMAP.md](ROADMAP.md) for what's in each
-release.
-
----
-
-## Community
-
-Kiri is built in the open. Issues and pull requests are welcome: see
-**[CONTRIBUTING.md](CONTRIBUTING.md)** and the [Code of Conduct](CODE_OF_CONDUCT.md).
-Looking for a first contribution? Browse the
-[`good first issue`](https://github.com/libracoder/kiri/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) tickets.
-
-<p>
-  <a href="https://discord.gg/K5A8wuqcC">
-    <img src="https://img.shields.io/badge/Join%20our%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join our Discord" />
-  </a>
-</p>
-
-<p align="center">
-  <a href="https://www.star-history.com/#libracoder/kiri&Date">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=libracoder/kiri&type=Date&theme=dark">
-      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=libracoder/kiri&type=Date">
-    </picture>
-  </a>
-</p>
-
-Thanks goes to these amazing people:
-
-<a href="https://github.com/libracoder/kiri/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=libracoder/kiri&max=200" alt="Contributors" />
-</a>
-
----
-
 ## Security
 
-Kiri updates itself, and checks each new release's signature first. To report
-a vulnerability privately, see **[SECURITY.md](SECURITY.md)**.
+See [SECURITY.md](SECURITY.md) for upstream security reporting.
 
 ---
 

@@ -105,11 +105,6 @@ mod wslconfig;
 #[cfg(any(windows, test))]
 #[path = "../../kiri/src/weburl.rs"]
 mod weburl;
-// Kiri Dev's names (the window on Windows is always Kiri) and Share, the
-// Mac's own files: crates/kiri/src/flavor.rs and share.rs. Share's roots
-// come from crates/kiri-image/src/roots.rs, mounted here directly as
-// crate::roots — the name share.rs reaches it by in kiri, whose main.rs
-// aliases kiri_image::roots — so the same file compiles unchanged.
 #[cfg(windows)]
 #[path = "../../kiri/src/flavor.rs"]
 mod flavor;
@@ -117,16 +112,8 @@ mod flavor;
 #[path = "../../kiri-image/src/roots.rs"]
 #[allow(dead_code)]
 mod roots;
-#[cfg(windows)]
-#[path = "../../kiri/src/share.rs"]
-#[allow(dead_code)]
-mod share;
 #[cfg(any(windows, test))]
-#[cfg_attr(not(windows), allow(dead_code))]
-mod announce;
-#[cfg(any(windows, test))]
-#[cfg_attr(not(windows), allow(dead_code))]
-mod update;
+mod wslengine;
 // The engine's files put into WSL, and what a docker client is told when
 // the engine there cannot be reached: plain code, tested on any host.
 #[cfg(any(windows, test))]
@@ -213,17 +200,6 @@ fn main() -> std::process::ExitCode {
             }
         };
     }
-    // An update Later staged that the last quit didn't install: in now, and
-    // the helper opens the new Kiri once this process has gone.
-    // A staged update goes in before anything else, once: if the helper
-    // that was left to install it failed, Kiri starts as it is and the
-    // window offers the update again rather than quitting on every launch.
-    if update::staged().is_some() && !update::attempted() {
-        match update::install_staged() {
-            Ok(_) => return std::process::ExitCode::SUCCESS,
-            Err(e) => serve::log(&format!("update: the staged update did not install: {e}")),
-        }
-    }
     let cfg = serve::Config::from_args();
     let background = std::env::args().any(|a| a == "--background");
     // First run (or Kiri's Linux gone): the window opens on setup. Naming a
@@ -289,14 +265,6 @@ fn main() -> std::process::ExitCode {
         |msg| if app::in_setup() && setup::handles(&msg) { setup::on_message(&msg) } else { engine::on_message(&msg) },
         engine::on_tray,
     );
-    // The window has quit (Restart now on the update card, or Quit after
-    // Later): a staged update goes in now, from here only, so the helper
-    // is left behind once (it waits for this process to end).
-    if update::staged().is_some()
-        && let Err(e) = update::install_staged()
-    {
-        serve::log(&format!("update: the staged update did not install: {e}"));
-    }
     if let Err(e) = result {
         serve::log(&format!("window: {e}"));
         return std::process::ExitCode::FAILURE;

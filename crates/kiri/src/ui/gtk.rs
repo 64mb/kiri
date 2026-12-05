@@ -364,18 +364,6 @@ pub(super) fn tray_gone() {
     });
 }
 
-/// Quits the window and its engine thread, from any thread.
-pub(super) fn quit() {
-    glib::MainContext::default().invoke(|| {
-        PAGE_TX.with(|t| {
-            if let Some(tx) = t.borrow().as_ref() {
-                let _ = tx.send(Cmd::Quit);
-            }
-        });
-        gtk::main_quit();
-    });
-}
-
 /// The desktop's own title bar moves the window; the page's strip is not a handle here.
 pub(super) fn drag() {}
 

@@ -17,7 +17,7 @@ const words = () => {
   const attrs = [...c.querySelectorAll("[title], [aria-label], [placeholder]")].map((el) => [el.title, el.getAttribute("aria-label"), el.getAttribute("placeholder")].join("|"));
   return c.textContent.replace(/\s+/g, " ") + "\n" + attrs.join("\n");
 };
-const PLACES = [["containers"], ["images"], ["volumes"], ["networks"], ["builds"], ["share"], ["image", () => { show("images"); openImage("nginx:alpine"); }]];
+const PLACES = [["containers"], ["images"], ["volumes"], ["networks"], ["builds"], ["image", () => { show("images"); openImage("nginx:alpine"); }]];
 for (const id of ["appearance", "resources", "network", "builds", "kubernetes", "import", "domains", "diagnostics", "about"])
   PLACES.push([`settings ${id}`, () => { show("settings"); document.querySelector(`[data-stab="${id}"]`).click(); }]);
 const visit = ([name, go]) => (go ? go() : show(name));

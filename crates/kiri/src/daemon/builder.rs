@@ -176,29 +176,6 @@ pub fn settings_report(engine: &Engine) -> Value {
     })
 }
 
-/// `GET /kiri/builder/check`: checks the standalone `kiri-forge` release feed.
-pub fn check_forge_update() -> Result<Value, Error> {
-    let c = crate::forge_mgr::check_update().map_err(Error::Io)?;
-    Ok(json!({
-        "installed": c.installed,
-        "current": c.current,
-        "latest": c.latest,
-        "update_available": c.update_available,
-        "notes": c.notes,
-        "notes_url": c.notes_url,
-        "size": c.size,
-    }))
-}
-
-/// `POST /kiri/builder/update`: downloads, verifies, and atomically installs
-/// the latest `kiri-forge` binary, hot-swapping any running worker.
-pub fn update_forge(engine: &Engine) -> Result<Value, Error> {
-    let bin = crate::forge_mgr::install_latest().map_err(Error::Io)?;
-    let mut rep = settings_report(engine);
-    rep["updated_to"] = json!(bin.version);
-    Ok(rep)
-}
-
 /// `POST /kiri/builder` `{"cache_gb": 20 | null, "idle_secs": 300, "native":
 /// true}`: null or 0 is the default cap, used from the builder's next start;
 /// `native` from the next `kiri build`.

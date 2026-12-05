@@ -19,9 +19,6 @@ use crate::detail;
 
 #[path = "../../kiri/src/ui/brands.rs"]
 pub(crate) mod brands;
-// Share in the window, the Mac's own file: it needs only emit, notice, crate::client and crate::share.
-#[path = "../../kiri/src/ui/sharing.rs"]
-pub(crate) mod sharing;
 // What an image won't start without, the Mac's own file: it needs only crate::client.
 #[path = "../../kiri/src/ui/needs.rs"]
 mod needs;
@@ -192,7 +189,7 @@ fn terminate_kiri_distro() {
         crate::serve::log(&format!("engine: terminating WSL distro {d}"));
         let mut cmd = crate::win::tool("wsl.exe");
         std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000);
-        if let Err(e) = crate::update::output_within(cmd.args(["--terminate", d]), crate::update::WSL_LIMIT) {
+        if let Err(e) = crate::wslengine::output_within(cmd.args(["--terminate", d]), crate::wslengine::WSL_LIMIT) {
             crate::serve::log(&format!("engine: wsl --terminate {d} failed: {e}"));
         }
     }
@@ -232,7 +229,7 @@ pub(crate) fn on_external_wake() {
     crate::relay::renew();
     crate::win::spawn_logged("kiri-wake-roots", || send_windows_roots(true));
     crate::win::spawn_logged("kiri-wake-proxy", send_windows_proxy);
-    crate::win::spawn_logged("kiri-wake-catchup", crate::update::catch_up_engine);
+    crate::win::spawn_logged("kiri-wake-catchup", crate::wslengine::catch_up_engine);
     crate::wslconfig::sync_wsl_integration_soon();
     crate::watch::notify_containers_changed();
     crate::ports::notify();
@@ -243,7 +240,7 @@ pub(crate) fn on_external_wake() {
 /// WSL daemon through the named pipe: tears down bridges/relays immediately if
 /// `seq` has not already been superseded by a subsequent `POST /kiri/wake`
 /// (such as during `kiri engine restart`), then asks the engine thread to
-/// finish stopping shares, WSL, and the UI (#983, #1049).
+/// finish stopping WSL and the UI (#983, #1049).
 pub(crate) fn on_external_stop(seq: u64) {
     if !crate::serve::is_stop_seq_current(seq) {
         return;
@@ -274,11 +271,9 @@ fn engine(rx: &Receiver<Cmd>, tx: Sender<Cmd>) {
             Ok(Cmd::Start) => bring_up(false),
             Ok(Cmd::Launch) => bring_up(true),
             // Stop means off: every container stopped, the engine off until
-            // Start (nothing wakes it meanwhile), this window's shares closed,
-            // and Kiri's dedicated WSL distro terminated so vmmemWSL frees RAM.
+            // Start, and Kiri's dedicated WSL distro terminated so vmmemWSL frees RAM.
             Ok(Cmd::Stop) => {
                 emit(state("stopping", None));
-                sharing::close_all();
                 if !crate::serve::is_stopped() {
                     let stopped = match expect_ok(client::request("POST", "/kiri/stop", None)) {
                         // An engine older than Stop: its sleep.
@@ -298,10 +293,6 @@ fn engine(rx: &Receiver<Cmd>, tx: Sender<Cmd>) {
                 emit_stopped(true);
             }
             Ok(Cmd::ExternalStop(seq)) => {
-                if !crate::serve::is_stop_seq_current(seq) {
-                    continue;
-                }
-                sharing::close_all();
                 if !crate::serve::is_stop_seq_current(seq) {
                     continue;
                 }
@@ -527,7 +518,7 @@ pub(crate) fn ensure_daemon() -> io::Result<()> {
         start_daemon()?;
     }
     crate::relay::ensure_started();
-    crate::win::spawn_logged("kiri-catchup", crate::update::catch_up_engine);
+    crate::win::spawn_logged("kiri-catchup", crate::wslengine::catch_up_engine);
     crate::wslconfig::sync_wsl_integration_soon();
     Ok(())
 }
@@ -541,7 +532,7 @@ pub(crate) fn probe_wsl_readonly(distro: Option<&str>) -> Option<String> {
         cmd.args(["-d", d]);
     }
     std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000);
-    let out = crate::update::output_within(cmd.args(["-u", "root", "-e", "cat", "/proc/mounts"]), Duration::from_secs(10)).ok()?;
+    let out = crate::wslengine::output_within(cmd.args(["-u", "root", "-e", "cat", "/proc/mounts"]), Duration::from_secs(10)).ok()?;
     if !out.status.success() {
         return None;
     }
@@ -558,7 +549,7 @@ fn start_daemon() -> io::Result<()> {
     }
     crate::serve::log("engine: not answering; starting it in WSL");
     // The engine this app installed, not one an update left behind.
-    match crate::update::sync_engine() {
+    match crate::wslengine::sync_engine() {
         Ok(true) => {
             crate::serve::log("engine: copied this version's engine into WSL");
             // The bridge was started from the engine that was there before.
@@ -574,7 +565,7 @@ fn start_daemon() -> io::Result<()> {
     }
     std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000);
     // Each killed after WSL_LIMIT: a wsl.exe right after Windows wakes can hang.
-    let started = crate::update::output_within(cmd.args(["-u", "root", "--", "systemctl", "start", "kiri"]), crate::update::WSL_LIMIT);
+    let started = crate::wslengine::output_within(cmd.args(["-u", "root", "--", "systemctl", "start", "kiri"]), crate::wslengine::WSL_LIMIT);
     let mut fatal_exit = false;
     let mut start_err = None;
     if !started.is_ok_and(|o| o.status.success()) {
@@ -583,7 +574,7 @@ fn start_daemon() -> io::Result<()> {
             cmd.args(["-d", d]);
         }
         std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000);
-        if let Ok(out) = crate::update::output_within(cmd.args(["-u", "root", "--", "/usr/local/bin/kiri-start"]), crate::update::WSL_LIMIT)
+        if let Ok(out) = crate::wslengine::output_within(cmd.args(["-u", "root", "--", "/usr/local/bin/kiri-start"]), crate::wslengine::WSL_LIMIT)
             && !out.status.success()
         {
             fatal_exit = out.status.code() == Some(2);
@@ -1427,7 +1418,6 @@ pub fn prefs() -> Value {
 /// Stops running containers and terminates Kiri's WSL distro when quitting
 /// with "Stop the engine when Kiri quits" on.
 pub fn stop() {
-    sharing::close_all();
     let _ = match expect_ok(client::request("POST", "/kiri/stop", None)) {
         Err(e) if e.to_string().contains("404") => expect_ok(client::request("POST", "/kiri/sleep", None)),
         r => r,
@@ -1435,7 +1425,7 @@ pub fn stop() {
     if let Some(d) = distro() {
         let mut cmd = crate::win::tool("wsl.exe");
         std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000);
-        let _ = crate::update::output_within(cmd.args(["--terminate", &d]), crate::update::WSL_LIMIT);
+        let _ = crate::wslengine::output_within(cmd.args(["--terminate", &d]), crate::wslengine::WSL_LIMIT);
     }
 }
 
@@ -1462,7 +1452,7 @@ fn set_pref(name: &str, value: Value) {
         emit(json!({"type": "prefs", "prefs": prefs()}).to_string());
         return;
     }
-    if !matches!(name, "announceSeen" | "announceOffered" | "font" | "mono" | "scale" | "termH" | "termFs" | "termFont" | "domainsAsked" | "theme" | "accent" | "starAsked" | "updateAuto" | "updateSkip" | "updateSnoozeUntil" | "forgeSkip" | "forgeSnoozeUntil" | "lang" | "langAsked" | "closeButton" | "startAtLogin" | "stopOnQuit") {
+    if !matches!(name, "font" | "mono" | "scale" | "termH" | "termFs" | "termFont" | "domainsAsked" | "theme" | "accent" | "lang" | "langAsked" | "closeButton" | "startAtLogin" | "stopOnQuit") {
         return;
     }
     let Some(path) = prefs_path() else { return };
@@ -1716,8 +1706,6 @@ fn ready_background() {
         // Opening the window starts Kiri, unless it was stopped: that waits
         // for Start (except when quitting stopped it with stopOnQuit).
         send(if current_prefs["stopOnQuit"] == true { Cmd::Start } else { Cmd::Launch });
-        // Anything newer than this build, and a staged update not yet in.
-        crate::update::check_now(false);
         // For checking the page by hand in a debug build.
         if cfg!(debug_assertions)
             && let Ok(js) = std::env::var("KIRI_UI_EVAL")
@@ -1808,12 +1796,6 @@ fn on_message_with(msg: &str, spawn_builds_fn: fn(), ready_bg: fn()) {
             let set = c.value.as_bool();
             crate::win::spawn_logged("kiri-nativebuild", move || native_build(set));
         }
-        "forgecheck" => {
-            crate::win::spawn_logged("kiri-forgecheck", forge_check);
-        }
-        "forgeupdate" => {
-            crate::win::spawn_logged("kiri-forgeupdate", forge_update);
-        }
         // macOS-only settings: report unsupported cleanly on Windows.
         "vmnet" => emit(json!({"type": "vmnet", "supported": false}).to_string()),
         "setvmnet" => {}
@@ -1827,29 +1809,9 @@ fn on_message_with(msg: &str, spawn_builds_fn: fn(), ready_bg: fn()) {
         "dockersock" => spawn_docker_state(false),
         // The Kubernetes section: Pods, Services, a pod's logs, Start.
         "k8s" => crate::k8s::handle(&c.action, &c.value),
-        // Share: public links for a port or container, and the Share account.
-        "shares" => sharing::list(),
-        "share" => sharing::open(c.name, c.value.as_str().unwrap_or_default().to_owned()),
-        // A Kubernetes service or pod: value {ip, port, label}.
-        "k8sshare" => {
-            let v = &c.value;
-            let port = v["port"].as_u64().and_then(|p| u16::try_from(p).ok()).unwrap_or(0);
-            sharing::open_k8s(c.name, v["ip"].as_str().unwrap_or_default().to_owned(), port, v["label"].as_str().unwrap_or_default().to_owned(), v["name"].as_str().unwrap_or_default().to_owned());
-        }
-        "shareusage" => sharing::usage(),
-        // The account's live tunnels from every computer, and closing one this window didn't open.
-        "sharetunnels" => sharing::tunnels(),
-        "sharetraffic" => sharing::traffic(),
         "usage" => {
             crate::win::spawn_logged("kiri-usage", || emit(usage::event()));
         }
-        "sharestop" => sharing::stop_tunnel(c.name),
-        "sharebrowse" => sharing::browse_tunnel(&c.name),
-        "unshare" => sharing::close(c.id.parse().unwrap_or(0)),
-        "shareopen" => sharing::browse(c.id.parse().unwrap_or(0)),
-        "sharelogin" => sharing::sign_in(),
-        "sharecancel" => sharing::cancel_sign_in(),
-        "sharelogout" => sharing::sign_out(),
         // The built-in terminal: its shells, and its own clipboard and links.
         "term" => match c.name.as_str() {
             // A selection can be a whole screen of output.
@@ -1876,19 +1838,7 @@ fn on_message_with(msg: &str, spawn_builds_fn: fn(), ready_bg: fn()) {
                 spawn_clipboard_copy(c.name);
             }
         }
-        // About's Check now.
-        "updatecheck" => crate::update::check_now(true),
-        // The update card and the status bar's update chip.
-        "updatedownload" => crate::update::download_now(),
-        "updatecancel" => crate::update::cancel_download(),
-        "updaterestart" => crate::update::restart_now(),
-        "restartengine" => crate::update::restart_engine_now(),
-        // What's new: the feed names the page; notes_url_ok says which open.
-        "updatenotes" => {
-            if notes_url_ok(&c.name) {
-                crate::app::open_url(&c.name);
-            }
-        }
+        "restartengine" => crate::wslengine::restart_engine_now(),
         "restartvm" => crate::wslconfig::restart(),
         "inspect" => detail::inspect(c.id),
         "logs" => detail::logs(c.id),
@@ -2071,7 +2021,6 @@ fn on_message_with(msg: &str, spawn_builds_fn: fn(), ready_bg: fn()) {
                 Err(e) => emit(notice("error", &trf("Could not save the SBOM: {error}", &[("error", &e)]))),
             });
         }
-        "advisory" => crate::scan::open_advisory(&c.name),
         "rmbuild" => {
             crate::win::spawn_logged("kiri-rm-build", move || {
                 if let Err(e) = crate::builds::remove_for(&c.source, &c.name, &c.id) {
@@ -2122,7 +2071,7 @@ fn on_message_with(msg: &str, spawn_builds_fn: fn(), ready_bg: fn()) {
             crate::win::spawn_logged("kiri-storage-prune", storage_prune);
         }
         // Settings → Diagnostics and an error's Details: crate::diag.
-        cmd @ ("diaglogs" | "diagreport" | "diagsend" | "diagcrashes" | "diagsendcrash" | "diagfolder") => {
+        cmd @ ("diaglogs" | "diagreport" | "diagcrashes" | "diagfolder") => {
             crate::diag::handle(cmd, c.name, c.id, &c.value);
         }
         // Settings → Import, from Docker Desktop: as on the Mac and Linux.
@@ -2333,65 +2282,6 @@ fn native_build(set: Option<bool>) {
     emit(v.to_string());
 }
 
-fn forge_check() {
-    match client::request("GET", "/kiri/builder/check", None) {
-        Ok(r) if r.ok() => {
-            let mut v = r.json();
-            let has_upd = v["update_available"].as_bool() == Some(true);
-            v["type"] = json!("forgecheck");
-            v["manual"] = json!(true);
-            emit(v.to_string());
-            if has_upd {
-                native_build(None);
-            }
-        }
-        Ok(r) => emit(json!({"type": "forgecheck", "manual": true, "error": r.error()}).to_string()),
-        Err(e) => emit(json!({"type": "forgecheck", "manual": true, "error": e.to_string()}).to_string()),
-    }
-}
-
-/// Checks for a standalone `kiri-forge` update in the background without waking
-/// a stopped engine or emitting transient errors on startup.
-pub fn forge_check_bg(manual: bool) {
-    if !manual && (prefs()["updateAuto"] == false || crate::serve::is_stopped()) {
-        return;
-    }
-    if let Ok(mut v) = client::get_background("/kiri/builder/check") {
-        let has_upd = v["update_available"].as_bool() == Some(true);
-        v["type"] = json!("forgecheck");
-        v["manual"] = json!(manual);
-        emit(v.to_string());
-        if has_upd && let Ok(mut nv) = client::get_background("/kiri/builder") {
-            nv["type"] = json!("nativebuild");
-            emit(nv.to_string());
-        }
-    }
-}
-
-fn forge_update() {
-    let began = std::time::Instant::now();
-    match client::request("POST", "/kiri/builder/update", None) {
-        Ok(r) if r.ok() => {
-            let mut v = r.json();
-            let ver = v["updated_to"].as_str().or_else(|| v["forge"]["version"].as_str()).unwrap_or_default().to_owned();
-            v["type"] = json!("nativebuild");
-            emit(v.to_string());
-            emit(json!({"type": "forgeupdated", "updated_to": ver, "ms": began.elapsed().as_millis() as u64}).to_string());
-            emit(notice("ok", &format!("Forge {ver} · {}", tr("Installed"))));
-        }
-        Ok(r) => {
-            let err = r.error();
-            emit(json!({"type": "forgeupdated", "error": err}).to_string());
-            emit(notice("error", &trf("Couldn't download it: {error}", &[("error", &err)])));
-        }
-        Err(e) => {
-            let err = e.to_string();
-            emit(json!({"type": "forgeupdated", "error": err}).to_string());
-            emit(notice("error", &trf("Couldn't download it: {error}", &[("error", &err)])));
-        }
-    }
-}
-
 /// Settings → Network: the daemon's proxy settings.
 fn proxy(set: Option<Value>) {
     send_windows_proxy();
@@ -2541,7 +2431,6 @@ pub fn on_tray(cmd: &str) {
     match cmd {
         "start" => send(Cmd::Start),
         "stop" => send(Cmd::Stop),
-        "update" => crate::update::check_now(true),
         c => {
             if let Some(id) = c.strip_prefix("container:") {
                 emit(json!({"type": "detail", "id": id}).to_string());
@@ -2550,43 +2439,8 @@ pub fn on_tray(cmd: &str) {
     }
 }
 
-/// What's new's Read more: the feed names the page, so only a runkiri.com
-/// page, one of Kiri's releases on GitHub or Kiri Forge's repository there is
-/// opened.
-fn notes_url_ok(url: &str) -> bool {
-    const FORGE: &str = "https://github.com/libracoder/kiri-forge";
-    url == FORGE
-        || ["https://runkiri.com/", "https://github.com/libracoder/kiri/releases/", "https://github.com/libracoder/kiri-forge/"]
-            .iter()
-            .any(|p| url.strip_prefix(p).is_some_and(|rest| !rest.contains("..") && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~/#".contains(&b))))
-}
-
 #[cfg(test)]
-mod notes_url_tests {
-    use super::notes_url_ok;
-
-    #[test]
-    fn only_runkiri_and_kiri_releases_open() {
-        assert!(notes_url_ok("https://runkiri.com/blog/kiri-0-3-0/"));
-        assert!(notes_url_ok("https://github.com/libracoder/kiri/releases/tag/v0.3.0"));
-        assert!(notes_url_ok("https://github.com/libracoder/kiri-forge"));
-        assert!(notes_url_ok("https://github.com/libracoder/kiri-forge/releases"));
-        for bad in [
-            "https://github.com/other/repo",
-            "https://github.com/libracoder/kiri/issues/1",
-            "https://github.com/libracoder/kiri-forge-other",
-            "https://github.com/libracoder/kiri/releases/../../../other/repo",
-            "https://runkiri.com/../x",
-            "https://github.com/libracoder/kiri-forge/x?y",
-            "https://github.com.evil.example/libracoder/kiri/releases/",
-            "http://github.com/libracoder/kiri/releases/x",
-            "https://github.com/libracoder/kiri/releases/x?y",
-            "https://runkiri.com/@x",
-        ] {
-            assert!(!notes_url_ok(bad), "{bad}");
-        }
-    }
-
+mod engine_tests {
     #[test]
     fn idempotent_stop_accepts_304_and_404_while_start_keeps_404_error() {
         use super::{client::Response, expect_done};

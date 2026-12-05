@@ -19,9 +19,9 @@ t("opening the view asks for the devices", () => eq(sent.some((m) => m.type === 
 t("it says it's looking until they come", () => eq(/Looking for USB devices/.test($("content").textContent), true, "text"));
 kiri.on(mac);
 t("the title is USB, with no Beta tag", () => eq([$("title").textContent, $("title").querySelector(".beta")], ["USB", null], "title"));
-t("a banner says it's in beta, what works, and links to feedback", () => {
+t("a banner says it's in beta and lists supported devices", () => {
   const b = document.querySelector(".usb-beta");
-  eq([!!b, /in beta/.test(b?.textContent), /webcams and audio/.test(b?.textContent), /issues\/new/.test(b?.querySelector("[data-open-site]")?.dataset.openSite || "")], [true, true, true, true], "banner");
+  eq([!!b, /in beta/.test(b?.textContent), /webcams and audio/.test(b?.textContent)], [true, true, true], "banner");
 });
 sent.length = 0;
 document.querySelector("[data-usbbeta]").click();

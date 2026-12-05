@@ -92,18 +92,9 @@ t("Resources Restart VM to apply and Network Restart VM to apply open Restarting
   if (!document.getElementById("rscrim").hidden) throw new Error("overlay did not close on failed vmrestarted");
 });
 
-t("Update Restart now and Stale engine Restart engine open Restarting overlay", () => {
-  kiri.on({ type: "updateready", version: "0.2.4" });
-  const updBtn = document.querySelector('#updcard [data-upd="restart"]');
-  if (!updBtn) throw new Error("missing update restart button");
-  updBtn.click();
-  if (document.getElementById("rscrim").hidden || !document.querySelector("#rscrim .rspin")) throw new Error("overlay missing on updaterestart");
-  kiri.on({ type: "updateerror", error: "staged bundle missing" });
-  if (!document.getElementById("rscrim").hidden) throw new Error("overlay stayed after updateerror");
-
-  ui.upd = null;
+t("A stale engine can be restarted locally through the Restarting overlay", () => {
   kiri.on({ type: "enginestale", version: "0.2.2" });
-  const engBtn = document.querySelector('#updcard [data-upd="engine"]');
+  const engBtn = document.querySelector('#notice-card [data-engine-card="restart"]');
   if (!engBtn) throw new Error("missing stale engine restart button");
   engBtn.click();
   if (document.getElementById("rscrim").hidden || !document.querySelector("#rscrim .rspin")) throw new Error("overlay missing on restartengine");

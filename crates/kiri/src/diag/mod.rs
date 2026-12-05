@@ -23,8 +23,7 @@
 //!
 //! A panic in any process leaves `~/.kiri/crashes/<unix time>-<part>.txt`.
 //! `kiri diag report` gathers logs and crashes, redacted, into one file
-//! (see [`report`]); crash files go to Kiri Cloud by themselves only when
-//! the person turned that on (`"crashReports": true` in `ui.json`).
+//! (see [`report`])
 
 use std::fmt::Write as _;
 use std::fs::File;

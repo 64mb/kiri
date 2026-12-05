@@ -133,14 +133,9 @@ Apple silicon and Intel Macs (macOS 14+), Windows 10 and 11 (x86-64 and Arm, thr
     stages build at once, and as many builds at once as the engine has
     CPUs (2 to 8; `KIRI_NATIVE_BUILDS` changes it), the rest waiting in
     line
-- **Vulnerability scanning**: `kiri scan <image>` (or an image's Security
-  tab in the window) finds known CVEs in an image with Grype, on Mac,
-  Windows and Linux — also what every build's page shows. Nothing leaves
-  your machine: Grype reads the image through an OCI layout of Kiri's own
-  store, and the first scan downloads Grype and its database (about
-  230 MB, 3 GB unpacked), kept for every scan after. The last 20 scans of
-  an image are kept, with `--history` and `--json`, and finding
-  descriptions link their advisories
+- **Vulnerability scanning**: `kiri scan <image>` uses an installed Grype
+  binary and a local vulnerability database with automatic updates disabled.
+  Scan history and SBOMs are stored locally
 - **Compose**: `up` (with `--build` and `--wait`), `down`, `ps`, `logs`,
   `exec`, `build:`, healthchecks, `depends_on` conditions
   (`service_healthy`, `service_completed_successfully`), `platform:`,
@@ -182,8 +177,7 @@ Apple silicon and Intel Macs (macOS 14+), Windows 10 and 11 (x86-64 and Arm, thr
   `~/.docker/cli-plugins` only when no plugin of that name is already
   installed, leaving other engines' plugins untouched and removing any earlier
   Kiri entry from `cliPluginsExtraDirs`; `kiri setup --uninstall` removes
-  Kiri's plugin links) and the window; `kiri update` installs new
-  releases after checking their SHA-256 and signature
+  Kiri's plugin links) and the window
 - **Linux hosts**: the same `kiri` with no VM — the agent runs on the host's
   kernel (`cargo xtask linux`, `contrib/linux/kiri.service`); arm64 and
   x86-64; `tests/linux-host.sh` checks it. Packaged as `.deb` and `.rpm`
@@ -210,30 +204,20 @@ Kubernetes LoadBalancer services are published on `localhost`, and
 
 ## Releases
 
-The app and DMGs are signed with a Developer ID and notarized. Releases and
-the update feeds are at `https://download.runkiri.com`, and every file and
-feed names its architecture: `Kiri-<version>-arm64.dmg`, `Kiri-<version>-arm64.tar.gz`
-and `latest-mac-arm64.json` for Apple silicon (`-x86_64` for Intel Macs),
-`Kiri-<version>-x86_64.msi` / `-arm64.msi` with `latest-windows-x86_64.json` /
-`latest-windows-arm64.json` for Windows. Each app reads only its own feed, and
-each platform is published on its own. Two DMGs: `Kiri-<version>-arm64.dmg`
-bundles the docker CLI, Compose and buildx; `Kiri-Lite-<version>-arm64.dmg`
-(`cargo xtask app-lite`) leaves them out and downloads the same pinned
-versions on first launch (`crates/kiri/src/cli_pins.rs`, checked by SHA-256)
-unless the Mac already has a docker CLI.
+See [GitHub Releases](https://github.com/64mb/kiri/releases) and [build instructions](../RELEASES.md).
 
 ## Company certificates
 
-Kiri trusts the root certificates of the operating system and the Mozilla set that Kiri bundles. This applies to pulls, pushes, `docker login`, the update check, CLI and grype downloads, and Kiri Share. A registry signed by a company root certificate works when the system trusts that certificate.
+Kiri trusts the root certificates of the operating system and the Mozilla set that Kiri bundles. This applies to pulls, pushes and `docker login`. A registry signed by a company root certificate works when the system trusts that certificate.
 
 - **macOS**: Kiri reads the trust settings of the user, admin and system keychains. Mark the root certificate as trusted, for example: `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ca.pem`
 - **Linux**: Kiri reads the system CA bundle, for example in `/etc/ssl/certs`.
-- **Windows**: pulls run in the engine in WSL 2, away from the Windows certificate store, so the Kiri window copies the store into the engine: the root certificates of the current user (which include the machine's and those Group Policy adds) that the bundled set lacks, and the certificates in the Disallowed store (as well as bundled roots disabled for Server Authentication). It sends them when the engine starts and every minute while Kiri runs, and the engine keeps them for its next start. Kiri Share uses the Windows certificate store of the current user. Trust the company root certificate in Windows, for example `certutil -user -addstore Root ca.cer`; pulls trust it within a minute.
+- **Windows**: pulls run in the engine in WSL 2, away from the Windows certificate store, so the Kiri window copies the store into the engine: the root certificates of the current user (which include the machine's and those Group Policy adds) that the bundled set lacks, and the certificates in the Disallowed store (as well as bundled roots disabled for Server Authentication). It sends them when the engine starts and every minute while Kiri runs, and the engine keeps them for its next start. Trust the company root certificate in Windows, for example `certutil -user -addstore Root ca.cer`; pulls trust it within a minute.
 
 A root certificate that an administrator distrusts stays distrusted, even though the bundled Mozilla set has it:
 
 - **macOS**: "Never Trust" in the user or admin trust settings. Settings in the system domain are not read.
-- **Windows**: the certificates in the Disallowed store (and bundled roots disabled for Server Authentication in `ROOT`), for Kiri Share and for pulls in the engine (only the engine in WSL accepts Windows roots, and only from Kiri on Windows; a native Linux engine, containers, and other WSL distros are refused). A re-issued copy of a distrusted self-issued root, with the same subject and public key, is distrusted too; a distrusted cross-certificate leaves the self-signed root it shares a key with trusted.
+- **Windows**: the certificates in the Disallowed store (and bundled roots disabled for Server Authentication in `ROOT`), for pulls in the engine (only the engine in WSL accepts Windows roots, and only from Kiri on Windows; a native Linux engine, containers, and other WSL distros are refused). A re-issued copy of a distrusted self-issued root, with the same subject and public key, is distrusted too; a distrusted cross-certificate leaves the self-signed root it shares a key with trusted.
 - **Linux**: there is no list of distrusted certificates to read. A Mozilla root certificate that you remove from the system bundle (for example with `!` in `/etc/ca-certificates.conf`) is still trusted through the bundled set.
 
 Kiri does not check online revocation (CRL or OCSP).
@@ -245,7 +229,6 @@ If the system store causes a problem, set `KIRI_TLS_ROOTS=webpki`. Kiri then tru
 - **macOS**: `launchctl setenv KIRI_TLS_ROOTS webpki`
 - **Linux**: `sudo systemctl edit kiri`, add `Environment=KIRI_TLS_ROOTS=webpki` under `[Service]`, then `sudo systemctl restart kiri`.
 
-To trust a private certificate authority at a Kiri Share edge only, set `KIRI_SHARE_CA` to a PEM file of extra root certificates. Kiri adds them to the trusted roots for that edge only; a file that does not parse is an error, not a silent skip.
 
 ## Known issues
 

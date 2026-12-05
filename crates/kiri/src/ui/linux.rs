@@ -17,11 +17,6 @@ pub fn engine_down() -> std::io::Error {
 pub mod setup {
     use std::io;
 
-    /// The docker CLI comes from the distribution; nothing to set up after it.
-    pub fn after_tools() -> io::Result<()> {
-        Ok(())
-    }
-
     /// `docker build` through Kiri's BuildKit builder, as on the Mac (needs
     /// the docker-buildx package, which the .deb pulls in).
     pub use crate::builds::ensure_builder;
@@ -118,40 +113,10 @@ pub mod setup {
 
 pub mod update {
     use std::io;
-    use std::path::PathBuf;
-    use std::sync::atomic::AtomicBool;
-
-    const BY_APT: &str = "on Linux, Kiri updates with your other packages (apt or dnf)";
-
-    #[derive(serde::Serialize)]
-    pub struct Release {
-        pub version: String,
-    }
-
     /// Whether `candidate` is a later version than `current`, as on the Mac.
     pub fn newer(candidate: &str, current: &str) -> bool {
         let parts = |v: &str| -> Vec<u64> { v.trim_start_matches('v').split(['.', '-']).map(|p| p.parse().unwrap_or(0)).collect() };
         parts(candidate) > parts(current)
-    }
-
-    pub fn latest() -> io::Result<Release> {
-        Err(io::Error::other(BY_APT))
-    }
-
-    pub fn download(_: &Release, _: &mut dyn FnMut(u64, Option<u64>), _: &AtomicBool) -> io::Result<()> {
-        Err(io::Error::other(BY_APT))
-    }
-
-    pub fn staged() -> Option<String> {
-        None
-    }
-
-    pub fn install_staged() -> io::Result<String> {
-        Err(io::Error::other(BY_APT))
-    }
-
-    pub fn app() -> io::Result<PathBuf> {
-        std::env::current_exe()
     }
 
     /// The engine is the `kiri` system service, so restarting it is root's:

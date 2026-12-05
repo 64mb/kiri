@@ -210,7 +210,6 @@ const ID_OPEN: usize = 1;
 const ID_START: usize = 2;
 const ID_STOP: usize = 3;
 const ID_QUIT: usize = 4;
-const ID_UPDATE: usize = 5;
 /// Then one per running container, from here.
 const ID_CONTAINER: usize = 100;
 
@@ -795,7 +794,6 @@ fn tray_menu(hwnd: HWND) {
         item(MF_STRING, ID_START, &tr("Start"));
         item(MF_STRING, ID_STOP, &tr("Stop"));
         item(MF_SEPARATOR, 0, "");
-        item(MF_STRING, ID_UPDATE, &tr("Check for Updates…"));
         item(MF_STRING, ID_QUIT, &tr("Quit Kiri"));
         let mut p = POINT::default();
         let _ = GetCursorPos(&mut p);
@@ -808,7 +806,6 @@ fn tray_menu(hwnd: HWND) {
             ID_OPEN => show(),
             ID_START => tray_cmd("start"),
             ID_STOP => tray_cmd("stop"),
-            ID_UPDATE => tray_cmd("update"),
             ID_QUIT => {
                 if prefs["stopOnQuit"] == true {
                     crate::engine::stop();

@@ -7,38 +7,13 @@
 //! it only has to say yes to the few shapes Kiri opens, and no to anything
 //! a browser could read as another host.
 
-/// Kiri's own pages, opened as they are written.
-const EXACT: [&str; 13] = [
-    "https://runkiri.com",
-    "https://runkiri.com/releases/",
-    "https://runkiri.com/share/notice",
-    "https://canestack.com",
-    "https://kiri.canestack.com",
-    "https://discord.gg/K5A8wuqcC",
-    "https://x.com/runkiri",
-    "https://github.com/libracoder/kiri",
-    "https://github.com/libracoder/kiri/issues/new",
-    "https://github.com/anchore/grype",
-    "https://github.com/login/device",
-    "https://login.docker.com/activate",
-    "https://learn.microsoft.com/windows/wsl/about",
-];
-
-/// A page link the window may open: one of Kiri's own pages, a build
-/// warning's rule page on docs.docker.com/go/, or a container's local
-/// address (`localhost`, `*.kiri.localhost`, `*.kiri.local`, any port).
+/// a container's local address ([localhost], [*.kiri.localhost] or [*.kiri.local])
 pub fn allowed(url: &str) -> bool {
     // Nothing a browser would strip, fold or read as a separator: no
     // spaces, tabs, line breaks or other control characters, no
     // backslashes and nothing outside ASCII (a look-alike host).
     if url.is_empty() || !url.bytes().all(|b| b.is_ascii_graphic() && b != b'\\') {
         return false;
-    }
-    if EXACT.contains(&url) {
-        return true;
-    }
-    if let Some(rest) = url.strip_prefix("https://docs.docker.com/go/") {
-        return !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b"-/".contains(&b));
     }
     local(url)
 }
@@ -101,8 +76,7 @@ pub fn chosen_domain(label: &str) -> String {
 mod tests {
     use super::{allowed, chosen_domain, plain_name};
 
-    /// Everything the window opened before this check was shared: it must
-    /// all still open.
+    /// local addresses still open from the window
     #[test]
     fn what_opened_before_still_opens() {
         for url in [
@@ -117,6 +91,16 @@ mod tests {
             "https://web.shop.kiri.local:8443/x",
             "http://my_app.kiri.localhost",
             "http://my-app-1.kiri.local",
+        ] {
+            assert!(allowed(url), "{url} must open");
+        }
+    }
+
+    /// The forms that moved the host out of Kiri's names before, and others
+    /// a browser reads differently from a naive split.
+    #[test]
+    fn bypasses_are_refused() {
+        for url in [
             "https://docs.docker.com/go/dockerfile/rule/from-as-casing/",
             "https://runkiri.com",
             "https://runkiri.com/releases/",
@@ -131,16 +115,6 @@ mod tests {
             "https://github.com/login/device",
             "https://login.docker.com/activate",
             "https://learn.microsoft.com/windows/wsl/about",
-        ] {
-            assert!(allowed(url), "{url} must open");
-        }
-    }
-
-    /// The forms that moved the host out of Kiri's names before, and others
-    /// a browser reads differently from a naive split.
-    #[test]
-    fn bypasses_are_refused() {
-        for url in [
             // The audit's: the host ran on past `?`, `#`, `@` and `\`.
             "https://outside.example?x.kiri.local",
             "https://outside.example?.kiri.localhost",

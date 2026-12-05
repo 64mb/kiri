@@ -291,6 +291,9 @@ pub fn run(args: &[String]) -> io::Result<()> {
 /// Points macOS at Kiri for `*.kiri.local`. Writing /etc/resolver needs an
 /// administrator, so macOS asks for the password, once.
 pub fn domains() -> io::Result<()> {
+    if dev() {
+        return Err(io::Error::other("this app uses .kiri.localhost on its own ports"));
+    }
     use crate::daemon::dns;
     if dns::installed() {
         println!("containers answer at http://<name>.kiri.local");
@@ -869,6 +872,9 @@ fn remove_docker_socket_command_in(
 
 /// Takes `*.kiri.local` back; containers stay on `*.kiri.localhost`.
 pub fn remove_domains() -> io::Result<()> {
+    if dev() {
+        return Ok(());
+    }
     let resolver = crate::daemon::dns::RESOLVER;
     if !Path::new(resolver).exists() {
         return Ok(());
@@ -923,15 +929,6 @@ fn apple_script(source: &str) -> io::Result<()> {
         })
     };
     Err(io::Error::other(format!("{} ({})", field("NSAppleScriptErrorMessage").unwrap_or_default(), field("NSAppleScriptErrorNumber").unwrap_or_default())))
-}
-
-/// Kiri Lite, once its tools are downloaded: the CLI links and the build
-/// builder that `kiri setup` could not make without them.
-pub fn after_tools() -> io::Result<()> {
-    if let Some(contents) = bundle_contents() {
-        bundled_cli(&contents)?;
-    }
-    builder().map(drop)
 }
 
 /// After Settings → Storage moved the data folder from `old`: Kiri Lite's
@@ -1061,9 +1058,10 @@ fn bundled_cli(contents: &Path) -> io::Result<()> {
     let link = ours.join("docker");
     let _ = std::fs::remove_file(&link);
     std::os::unix::fs::symlink(bin.join("docker"), &link)?;
-    // Kiri Dev's plugins stay its own: `docker --context kiri-dev`, or
-    // ~/.kiri-dev/bin/docker.
     if dev() {
+        if crate::flavor::offline() {
+            setup_missing_plugins(&docker_dir()?, &bin.join("cli-plugins"))?;
+        }
         println!("docker and kiri commands: {}", ours.display());
         return Ok(());
     }
@@ -1258,6 +1256,37 @@ fn clean_kiri_plugin_dirs_in_config(config_path: &Path, our_plugins: Option<&Pat
         write_json(config_path, &cfg)?;
     }
     Ok(remaining)
+}
+
+/// links bundled plugins only in slots the Docker CLI cannot already fill
+fn setup_missing_plugins(docker: &Path, bundled: &Path) -> io::Result<()> {
+    let extra = read_json(&docker.join("config.json"))?;
+    let system = system_plugin_dirs(std::env::var_os("HOMEBREW_PREFIX").as_deref());
+    let user_plugins = docker.join("cli-plugins");
+    for name in CLI_PLUGINS {
+        let src = bundled.join(name);
+        let already_available = extra["cliPluginsExtraDirs"].as_array().into_iter().flatten().filter_map(Value::as_str)
+            .map(Path::new).chain(system.iter().map(PathBuf::as_path)).any(|dir| dir.join(name).is_file());
+        if !src.is_file() || already_available {
+            continue;
+        }
+        std::fs::create_dir_all(&user_plugins)?;
+        let dst = user_plugins.join(name);
+        match std::os::unix::fs::symlink(&src, &dst) {
+            Ok(()) => {}
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
+                if let Err(missing) = std::fs::metadata(&dst)
+                    && missing.kind() == io::ErrorKind::NotFound
+                    && let Ok(target) = std::fs::read_link(&dst)
+                    && is_kiri_plugin_target(&dst, &target, Some(bundled), &[])
+                {
+                    replace_symlink(&src, &dst)?;
+                }
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(())
 }
 
 /// Removes any Kiri entry left in `cliPluginsExtraDirs` by an earlier setup,
@@ -2079,8 +2108,7 @@ fn uninstall() -> io::Result<()> {
     bootout_agent();
     // Uninstalling stops everything this Kiri runs: the engine (the agent,
     // just booted out, which stops the VM and its containers) and any window
-    // or kiri command still open from this app (`kiri share`, a second
-    // daemon). Not this process: it's the one uninstalling.
+    // or kiri command still open from this app. Not this process: it's the one uninstalling.
     stop_others();
     match std::fs::remove_file(agent_plist()?) {
         Ok(()) => println!("removed the LaunchAgent"),
@@ -2117,6 +2145,16 @@ fn uninstall() -> io::Result<()> {
     if !dev() {
         let bundle_plugins = bundle_contents().map(|c| c.join("Resources/bin/cli-plugins"));
         uninstall_cli_plugins_in(&docker, bundle_plugins.as_deref(), &extra_kiri_plugin_dirs())?;
+    } else if crate::flavor::offline()
+        && let Some(contents) = bundle_contents()
+    {
+        let bundled = contents.join("Resources/bin/cli-plugins");
+        for name in CLI_PLUGINS {
+            let dst = docker.join("cli-plugins").join(name);
+            if std::fs::read_link(&dst).is_ok_and(|target| resolve_link_target(&dst, &target) == normalize_path(&bundled.join(name))) {
+                std::fs::remove_file(dst)?;
+            }
+        }
     }
     // Docker's builder back as it was, before Kiri's goes.
     if let Err(e) = crate::buildwith::places().and_then(|p| p.uninstall()) {

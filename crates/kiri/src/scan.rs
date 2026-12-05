@@ -1,9 +1,8 @@
 //! Builds → Security: known vulnerabilities in an image, found by Grype
 //! (Anchore's scanner) with the packages it finds as a CycloneDX SBOM.
 //!
-//! Grype is downloaded on the first scan, at the pinned version and
-//! checksum (cli_pins.rs), with its vulnerability database (about 200 MB
-//! to download, 3 GB unpacked). It reads the image from Kiri's own store,
+//! Grype and its vulnerability database must already be installed locally.
+//! It reads the image from Kiri's own store,
 //! through an OCI layout of hard links, so the VM isn't woken. Every scan
 //! is kept, under `scans/<image ID>/<unix time>` with a summary for the
 //! history list; the newest `KEEP` per image.
@@ -19,24 +18,8 @@ use std::sync::Mutex;
 
 use serde_json::{json, Value};
 
-use crate::cli_pins;
-
-/// Grype's version and the SHA-256 of its download, and where it is.
-#[cfg(target_os = "macos")]
-const GRYPE: (&str, &str) = cli_pins::MacArch::HOST.grype();
-#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
-const GRYPE: (&str, &str) = cli_pins::LINUX_ARM64_GRYPE;
-#[cfg(all(target_os = "linux", not(target_arch = "aarch64")))]
-const GRYPE: (&str, &str) = cli_pins::LINUX_GRYPE;
-
-fn grype_url(v: &str) -> String {
-    if cfg!(target_os = "macos") { cli_pins::MacArch::HOST.grype_url(v) } else { cli_pins::linux_grype_url(v, if cfg!(target_arch = "aarch64") { "arm64" } else { "amd64" }) }
-}
-
 /// Images being scanned now, so a second click doesn't start another.
 static RUNNING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
-/// Advisory pages from the scans shown so far: the only addresses `open_advisory` opens.
-static LINKS: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
 fn root() -> io::Result<PathBuf> {
     kiri_image::Store::default_root()
@@ -94,28 +77,13 @@ fn scan_times(dir: &Path) -> Vec<u64> {
     at
 }
 
-/// Grype's environment: its own database folder, no update nag, Kiri's proxy.
+/// Grype's environment: its local database folder and no online updates.
 fn command_in(root: &Path, args: &[&str]) -> Command {
     let mut c = Command::new(grype_in(root));
     c.args(args)
         .env("GRYPE_DB_CACHE_DIR", root.join("scanner/db"))
+        .env("GRYPE_DB_AUTO_UPDATE", "false")
         .env("GRYPE_CHECK_FOR_APP_UPDATE", "false");
-    if crate::daemon::proxy::is_disabled() {
-        for k in ["ALL_PROXY", "all_proxy", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy"] {
-            c.env_remove(k);
-        }
-        return c;
-    }
-    let p = crate::daemon::proxy::effective_dialled();
-    if let Some(u) = p.https.as_deref().or(p.http.as_deref()) {
-        c.env("HTTPS_PROXY", u);
-    }
-    if let Some(u) = &p.http {
-        c.env("HTTP_PROXY", u);
-    }
-    if !p.no_proxy.is_empty() {
-        c.env("NO_PROXY", p.no_proxy.join(","));
-    }
     c
 }
 
@@ -135,41 +103,14 @@ fn run(mut c: Command, what: &str) -> io::Result<()> {
     }
 }
 
-/// Downloads Grype if it isn't there yet, checked against its pinned SHA-256.
-fn ensure_grype_in(root: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
+/// Requires a locally installed Grype executable.
+fn ensure_grype_in(root: &Path) -> io::Result<()> {
     let dest = grype_in(root);
     if dest.is_file() {
-        return Ok(());
+        Ok(())
+    } else {
+        Err(io::Error::new(io::ErrorKind::NotFound, format!("install Grype at {}", dest.display())))
     }
-    let dir = dest.parent().unwrap().to_owned();
-    std::fs::create_dir_all(&dir)?;
-    let tmp = dir.join(format!(".download-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&tmp);
-    std::fs::create_dir_all(&tmp)?;
-    let result = (|| {
-        let (v, sum) = GRYPE;
-        let part = tmp.join("grype.tar.gz");
-        crate::tools::download(&crate::tools::agent(), &grype_url(v), &part, progress)?;
-        crate::tools::verify(&part, sum)?;
-        // busybox's tar in Kiri Linux; /bin/tar on Ubuntu, PATH / NixOS system profile on NixOS.
-        let tar = if cfg!(target_os = "macos") {
-            PathBuf::from("/usr/bin/tar")
-        } else {
-            ["/bin/tar", "/usr/bin/tar", "/run/current-system/sw/bin/tar"]
-                .into_iter()
-                .map(PathBuf::from)
-                .find(|p| p.is_file())
-                .unwrap_or_else(|| PathBuf::from("tar"))
-        };
-        let st = Command::new(tar).arg("-xzf").arg(&part).arg("-C").arg(&tmp).arg("grype").status()?;
-        if !st.success() {
-            return Err(io::Error::other("could not unpack Grype"));
-        }
-        std::fs::set_permissions(tmp.join("grype"), std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
-        std::fs::rename(tmp.join("grype"), &dest)
-    })();
-    let _ = std::fs::remove_dir_all(&tmp);
-    result
 }
 
 /// The image as an OCI layout Grype can read: hard links to the store's
@@ -208,7 +149,7 @@ fn layout(store: &kiri_image::Store, i: &kiri_image::Image, to: &Path) -> io::Re
 }
 
 /// Scans the image (a name or an ID). `progress(phase, percent)`, with phase
-/// "scanner" (downloading Grype), "database" or "scanning".
+/// "scanner", "database" or "scanning".
 pub fn scan(name: &str, progress: &mut dyn FnMut(&str, u8)) -> io::Result<Value> {
     scan_in(&root()?, name, progress)
 }
@@ -223,15 +164,10 @@ fn scan_in(root: &Path, name: &str, progress: &mut dyn FnMut(&str, u8)) -> io::R
         }
     }
     let result = (|| {
-        ensure_grype_in(root, &mut |pct| progress("scanner", pct))?;
-        progress("database", 0);
+        ensure_grype_in(root)?;
         let has_db = root.join("scanner/db").read_dir().is_ok_and(|mut d| d.next().is_some());
-        // Offline with a database already here: scan with what's here, and
-        // Grype says so itself if it's too old.
-        if let Err(e) = run(command_in(root, &["db", "update", "-q"]), "Could not update the vulnerability database")
-            && !has_db
-        {
-            return Err(e);
+        if !has_db {
+            return Err(io::Error::new(io::ErrorKind::NotFound, format!("install Grype's vulnerability database at {}", root.join("scanner/db").display())));
         }
         progress("scanning", 0);
         let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -243,8 +179,7 @@ fn scan_in(root: &Path, name: &str, progress: &mut dyn FnMut(&str, u8)) -> io::R
         let report = dir.join("grype.json.part");
         let sbom = dir.join("sbom.cdx.json.part");
         let target = format!("oci-dir:{}", tmp.display());
-        let mut c = command_in(root, &["-q", &target, "-o", &format!("json={}", report.display()), "-o", &format!("cyclonedx-json={}", sbom.display())]);
-        c.env("GRYPE_DB_AUTO_UPDATE", "false");
+        let c = command_in(root, &["-q", &target, "-o", &format!("json={}", report.display()), "-o", &format!("cyclonedx-json={}", sbom.display())]);
         let out = run(c, "The scan failed");
         let _ = std::fs::remove_dir_all(&tmp);
         if let Err(e) = out {
@@ -317,14 +252,7 @@ fn open_in(root: &Path, name: &str, at: Option<u64>) -> io::Result<Option<Value>
     let report: Value = serde_json::from_slice(&raw).map_err(io::Error::other)?;
     let packages = std::fs::read(dir.join("sbom.cdx.json")).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).and_then(|s| s["components"].as_array().map(|c| c.len())).unwrap_or(0);
     let s = summarize(&report, &image_lines(&manifest, &config, &i.platform), &config);
-    let mut links = LINKS.lock().unwrap();
-    let links = links.get_or_insert_with(HashSet::new);
-    for v in s["vulns"].as_array().into_iter().flatten() {
-        if let Some(u) = v["url"].as_str() {
-            links.insert(u.to_owned());
-        }
-    }
-    Ok(Some(json!({"id": i.config_digest, "scanned": when, "packages": packages, "db": report["descriptor"]["db"]["status"]["built"], "grype": GRYPE.0, "vulns": s["vulns"]})))
+    Ok(Some(json!({"id": i.config_digest, "scanned": when, "packages": packages, "db": report["descriptor"]["db"]["status"]["built"], "grype": report["descriptor"]["version"].as_str().unwrap_or("unknown"), "vulns": s["vulns"]})))
 }
 
 /// The layer lines with a layer, in order, as builds::image pairs them.
@@ -393,105 +321,9 @@ pub fn save_sbom(name: &str, at: u64, file: &str) -> io::Result<PathBuf> {
     Ok(to)
 }
 
-/// The system's URL opener: the Mac's `open`, `xdg-open` elsewhere
-/// (the same choice `ui::open` makes).
-fn opener() -> &'static str {
-    if cfg!(target_os = "macos") { "/usr/bin/open" } else { "xdg-open" }
-}
-
-fn advisory_command_with(
-    links: Option<&HashSet<String>>,
-    url: &str,
-    restore_env: impl FnOnce(&mut Command),
-) -> Option<Command> {
-    if !links.is_some_and(|l| l.contains(url)) {
-        return None;
-    }
-    let mut cmd = Command::new(opener());
-    cmd.arg(url);
-    restore_env(&mut cmd);
-    Some(cmd)
-}
-
-fn advisory_command(url: &str) -> Option<Command> {
-    let guard = LINKS.lock().unwrap_or_else(|e| e.into_inner());
-    advisory_command_with(guard.as_ref(), url, |cmd| {
-        #[cfg(target_os = "linux")]
-        crate::fontconfig::restore_user_env(cmd);
-        #[cfg(not(target_os = "linux"))]
-        let _ = cmd;
-    })
-}
-
-/// Opens an advisory page, only if a scan listed it.
-pub fn open_advisory(url: &str) {
-    if let Some(mut cmd) = advisory_command(url) {
-        let _ = cmd.spawn();
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn an_advisory_opens_with_the_platforms_opener() {
-        use std::ffi::OsStr;
-
-        const LISTED: &str = "https://nvd.nist.gov/vuln/detail/CVE-2026-42424";
-        const UNLISTED: &str = "https://evil.example/CVE-2026-99999";
-
-        // On Linux, re-enter once under an isolated fontconfig environment so
-        // `advisory_command` exercises `fontconfig::restore_user_env` directly.
-        #[cfg(target_os = "linux")]
-        if std::env::var_os(crate::fontconfig::ISOLATED_ENV).is_some() {
-            LINKS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashSet::new).insert(LISTED.to_owned());
-            let cmd = advisory_command(LISTED).expect("listed advisory command");
-            assert_eq!(cmd.get_program(), OsStr::new("xdg-open"));
-            let envs: std::collections::HashMap<_, _> = cmd.get_envs().collect();
-            assert_eq!(envs.get(OsStr::new(crate::fontconfig::ISOLATED_ENV)).copied(), Some(None));
-            assert_eq!(envs.get(OsStr::new("XDG_CACHE_HOME")).copied(), Some(Some(OsStr::new("/home/u/.cache"))));
-            return;
-        }
-
-        // 1. Unlisted URLs are refused, both when no scan has run and when a scan listed other URLs.
-        assert!(advisory_command_with(None, UNLISTED, |_| {}).is_none());
-        let allowed = HashSet::from([LISTED.to_owned()]);
-        assert!(advisory_command_with(Some(&allowed), UNLISTED, |_| {}).is_none());
-
-        // 2. Listed URLs build a Command with `/usr/bin/open` on macOS and `xdg-open` elsewhere.
-        LINKS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashSet::new).insert(LISTED.to_owned());
-        assert!(advisory_command(UNLISTED).is_none());
-        let cmd = advisory_command(LISTED).expect("listed advisory must return a Command");
-        #[cfg(target_os = "macos")]
-        assert_eq!(cmd.get_program(), OsStr::new("/usr/bin/open"));
-        #[cfg(not(target_os = "macos"))]
-        assert_eq!(cmd.get_program(), OsStr::new("xdg-open"));
-        let args: Vec<&OsStr> = cmd.get_args().collect();
-        assert_eq!(args, vec![OsStr::new(LISTED)]);
-
-        // 3. Isolated Linux fontconfig env (#1078) restores the user's XDG_CACHE_HOME on the browser command.
-        let restored = advisory_command_with(Some(&allowed), LISTED, |c| {
-            crate::fontconfig::restore_user_env_with(c, true, true, Some(OsStr::new("/home/u/.cache")));
-        })
-        .unwrap();
-        let envs: std::collections::HashMap<_, _> = restored.get_envs().collect();
-        assert_eq!(envs.get(OsStr::new(crate::fontconfig::ISOLATED_ENV)).copied(), Some(None));
-        assert_eq!(envs.get(OsStr::new("XDG_CACHE_HOME")).copied(), Some(Some(OsStr::new("/home/u/.cache"))));
-
-        #[cfg(target_os = "linux")]
-        {
-            let status = Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "scan::tests::an_advisory_opens_with_the_platforms_opener"])
-                .env(crate::fontconfig::ISOLATED_ENV, "1")
-                .env(crate::fontconfig::ORIG_XDG_SET_ENV, "1")
-                .env(crate::fontconfig::ORIG_XDG_VAL_ENV, "/home/u/.cache")
-                .env("XDG_CACHE_HOME", "/tmp/kiri-isolated-cache")
-                .status()
-                .unwrap();
-            assert!(status.success());
-        }
-    }
 
     #[test]
     fn rows_name_their_layer_worst_first() {
@@ -513,21 +345,16 @@ mod tests {
     }
 
     #[test]
-    fn grype_pins_and_urls_cover_macos_and_linux() {
-        for (v, sum) in [GRYPE, cli_pins::LINUX_GRYPE, cli_pins::LINUX_ARM64_GRYPE] {
-            assert!(!v.is_empty());
-            assert_eq!(sum.len(), 64);
-            assert!(sum.bytes().all(|b| b.is_ascii_hexdigit()));
-        }
-        assert!(grype_url(GRYPE.0).starts_with("https://github.com/anchore/grype/releases/download/v"));
-        assert_eq!(
-            cli_pins::linux_grype_url("0.120.1", "amd64"),
-            "https://github.com/anchore/grype/releases/download/v0.120.1/grype_0.120.1_linux_amd64.tar.gz"
-        );
-        assert_eq!(
-            cli_pins::linux_grype_url("0.120.1", "arm64"),
-            "https://github.com/anchore/grype/releases/download/v0.120.1/grype_0.120.1_linux_arm64.tar.gz"
-        );
+    fn grype_uses_only_the_local_binary_and_database() {
+        let root = std::env::temp_dir().join(format!("kiri-scan-local-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(ensure_grype_in(&root).is_err());
+        std::fs::create_dir_all(root.join("scanner")).unwrap();
+        std::fs::write(grype_in(&root), b"local grype").unwrap();
+        assert!(ensure_grype_in(&root).is_ok());
+        let command = command_in(&root, &["version"]);
+        assert_eq!(command.get_envs().find(|(k, _)| *k == "GRYPE_DB_AUTO_UPDATE").unwrap().1.unwrap(), "false");
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
@@ -587,6 +414,7 @@ mod tests {
 
         let scanner = dir.join("scanner");
         std::fs::create_dir_all(scanner.join("db")).unwrap();
+        std::fs::write(scanner.join("db/status.json"), b"local database").unwrap();
         let mock = scanner.join("grype");
         let script = r#"#!/bin/sh
 set -eu
@@ -612,7 +440,7 @@ done
 [ -f "$oci/oci-layout" ] && [ -f "$oci/index.json" ]
 cat > "$json_out" <<'EOF'
 {
-  "descriptor": {"db": {"status": {"built": "2026-11-16T00:00:00Z"}}},
+  "descriptor": {"version": "0.120.1", "db": {"status": {"built": "2026-11-16T00:00:00Z"}}},
   "matches": [
     {
       "vulnerability": {"id": "CVE-2026-1001", "severity": "Critical", "fix": {"state": "fixed", "versions": ["3.1.1"]}, "dataSource": "https://nvd.nist.gov/vuln/detail/CVE-2026-1001", "description": "critical bug"},
@@ -634,7 +462,6 @@ EOF
 
         let mut phases = Vec::new();
         let report = scan_in(&dir, "demo:1", &mut |phase, pct| phases.push((phase.to_owned(), pct))).unwrap();
-        assert!(phases.iter().any(|(p, _)| p == "database"), "{phases:?}");
         assert!(phases.iter().any(|(p, _)| p == "scanning"), "{phases:?}");
 
         // `--json` output from `scan` must match `GET /kiri/images/scan` (`open`).
@@ -643,7 +470,7 @@ EOF
         assert_eq!(report["id"], config_digest);
         assert_eq!(report["packages"], 3);
         assert_eq!(report["db"], "2026-11-16T00:00:00Z");
-        assert_eq!(report["grype"], GRYPE.0);
+        assert_eq!(report["grype"], "0.120.1");
         assert_eq!(report["vulns"].as_array().unwrap().len(), 2);
 
         let table = crate::scan_cli::format_report("demo:1", &report).unwrap();

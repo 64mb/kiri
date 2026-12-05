@@ -1,18 +1,16 @@
-//! Kiri Lite's docker CLI, Compose and buildx. Kiri.app bundles them; Kiri
-//! Lite downloads the same pinned versions (cli_pins.rs) on first launch
-//! into `~/Library/Application Support/Kiri/cli`, checks each against its
-//! SHA-256 before anything is put in place, and moves it there atomically.
-//! Downloads go through Kiri's proxy settings (Settings → Network).
+//! Docker CLI discovery, provisioning for WSL, and shared HTTP helpers
 
-use std::io::{self, Read, Write};
+use std::io;
+#[cfg(any(target_os = "linux", test))]
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+#[cfg(any(target_os = "linux", test))]
 use sha2::{Digest, Sha256};
 
 #[cfg(any(target_os = "linux", test))]
 use crate::cli_pins::LinuxArch;
-use crate::cli_pins::MacArch;
 
 /// Where Kiri Lite keeps the tools.
 pub fn dir() -> io::Result<PathBuf> {
@@ -24,15 +22,6 @@ const FILES: [&str; 3] = ["docker", "cli-plugins/docker-compose", "cli-plugins/d
 
 pub fn installed() -> bool {
     dir().is_ok_and(|d| FILES.iter().all(|f| d.join(f).is_file()))
-}
-
-/// Whether this is Kiri Lite: the app bundle without the bundled CLI.
-pub fn lite() -> bool {
-    std::env::current_exe()
-        .ok()
-        .map(|e| e.canonicalize().unwrap_or(e))
-        .and_then(|e| e.parent().map(|m| m.join("../Resources")))
-        .is_some_and(|r| r.join("guest").join(crate::guest::KERNEL).is_file() && !r.join("bin/docker").is_file())
 }
 
 /// The longest one read may sit silent, the same guard the registry client
@@ -59,6 +48,7 @@ fn agent_with_proxy(proxy: Option<Option<ureq::Proxy>>) -> ureq::Agent {
 }
 
 /// The file's SHA-256, as lowercase hex.
+#[cfg(any(target_os = "linux", test))]
 pub fn sha256(path: &Path) -> io::Result<String> {
     let mut f = std::fs::File::open(path)?;
     let mut h = Sha256::new();
@@ -74,6 +64,7 @@ pub fn sha256(path: &Path) -> io::Result<String> {
 }
 
 /// Refuses a file whose SHA-256 is not the pinned one, and deletes it.
+#[cfg(any(target_os = "linux", test))]
 pub fn verify(path: &Path, want: &str) -> io::Result<()> {
     let got = sha256(path)?;
     if got != want {
@@ -84,6 +75,7 @@ pub fn verify(path: &Path, want: &str) -> io::Result<()> {
 }
 
 /// One download into `to`, reporting percent as it goes.
+#[cfg(any(target_os = "linux", test))]
 pub(crate) fn download(agent: &ureq::Agent, url: &str, to: &Path, progress: &mut dyn FnMut(u8)) -> io::Result<()> {
     let bypass;
     let use_agent = if agent.config().proxy().is_some() && matches!(crate::daemon::proxy::ureq_for_url(url), Some(None)) {
@@ -115,47 +107,6 @@ pub(crate) fn download(agent: &ureq::Agent, url: &str, to: &Path, progress: &mut
     }
     out.sync_all()?;
     Ok(())
-}
-
-/// Downloads whatever is missing. `progress(file, index, count, percent)`.
-pub fn ensure(progress: &mut dyn FnMut(&str, usize, usize, u8)) -> io::Result<()> {
-    let dir = dir()?;
-    std::fs::create_dir_all(dir.join("cli-plugins"))?;
-    let tmp = dir.join(format!(".download-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&tmp);
-    std::fs::create_dir_all(&tmp)?;
-    let result = (|| {
-        let agent = agent();
-        // This Mac's builds: Apple Silicon or Intel.
-        let mac = MacArch::HOST;
-        let [(dv, dsum), (cv, csum), (bv, bsum)] = mac.tools();
-        let items = [("docker", mac.docker_url(dv), dsum, FILES[0]), ("Compose", mac.compose_url(cv), csum, FILES[1]), ("buildx", mac.buildx_url(bv), bsum, FILES[2])];
-        for (i, (label, url, sum, file)) in items.iter().enumerate() {
-            let dest = dir.join(file);
-            if dest.is_file() {
-                progress(label, i + 1, items.len(), 100);
-                continue;
-            }
-            let part = tmp.join(format!("{i}.part"));
-            download(&agent, url, &part, &mut |pct| progress(label, i + 1, items.len(), pct))?;
-            verify(&part, sum)?;
-            let ready = if *file == "docker" {
-                // The CLI is docker/docker inside the release tarball.
-                let st = std::process::Command::new("/usr/bin/tar").arg("-xzf").arg(&part).arg("-C").arg(&tmp).arg("docker/docker").status()?;
-                if !st.success() {
-                    return Err(io::Error::other("could not unpack the docker CLI"));
-                }
-                tmp.join("docker/docker")
-            } else {
-                part
-            };
-            std::fs::set_permissions(&ready, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
-            std::fs::rename(&ready, &dest)?;
-        }
-        Ok(())
-    })();
-    let _ = std::fs::remove_dir_all(&tmp);
-    result
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -553,24 +504,6 @@ mod tests {
         assert!(super::verify(&f, &"0".repeat(64)).is_err());
         assert!(!f.exists(), "a refused file is deleted");
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// Downloads the real tools into `KIRI_DATA_DIR`:
-    /// `KIRI_LIVE_TOOLS=1 KIRI_DATA_DIR=/tmp/x cargo test -p kiri tools_download -- --nocapture`.
-    #[test]
-    fn tools_download() {
-        if std::env::var_os("KIRI_LIVE_TOOLS").is_none() {
-            return;
-        }
-        let mut seen = 0;
-        super::ensure(&mut |file, i, n, pct| {
-            if pct % 25 == 0 {
-                eprintln!("{file} ({i} of {n}): {pct}%");
-            }
-            seen += 1;
-        })
-        .unwrap();
-        assert!(seen > 3 && super::installed());
     }
 
     #[test]

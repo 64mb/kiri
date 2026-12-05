@@ -34,7 +34,6 @@ mod linux;
 #[cfg(target_os = "linux")]
 use linux::{import, setup, update};
 
-mod announce;
 mod assemble;
 mod lang;
 #[cfg(unix)]
@@ -43,7 +42,6 @@ mod termwire;
 mod brands;
 mod compose;
 mod composetech;
-mod recheck;
 mod detail;
 mod hub;
 mod k8s;
@@ -51,7 +49,6 @@ mod lastlogs;
 mod logins;
 mod weblogin;
 mod needs;
-mod sharing;
 mod usage;
 
 use crate::client;
@@ -128,7 +125,7 @@ struct PageCmd {
     name: String,
     #[serde(default)]
     source: String,
-    /// A container's ID, or a share's number: the page sends either as text
+    /// an ID the page may send as text or as a number
     /// or as a number.
     #[serde(default, deserialize_with = "text_or_number")]
     id: String,
@@ -304,11 +301,10 @@ fn engine(rx: Receiver<Cmd>, tx: Sender<Cmd>) {
                     emit(state("stopped", Some(&e.to_string())));
                 }
             },
-            // Stop means off: every container stopped, the VM off until Start
-            // (nothing wakes it meanwhile), and this window's shares closed.
+            // Stop means off: every container stopped, the VM off
+            // until the user starts it again.
             Ok(Cmd::Stop) => {
                 emit(state("stopping", None));
-                sharing::close_all();
                 if let Err(e) = stop_engine() {
                     emit(notice("error", &e.to_string()));
                 }
@@ -425,7 +421,6 @@ fn engine(rx: Receiver<Cmd>, tx: Sender<Cmd>) {
             Ok(Cmd::Quit) | Err(RecvTimeoutError::Disconnected) => {
                 quit_with(
                     stop_on_quit(),
-                    sharing::close_all,
                     stop_engine,
                     write_stopped_marker,
                     stop_daemon_on_quit,
@@ -598,7 +593,7 @@ pub(crate) const AUTOSTART_DESKTOP: &str = "\
 Type=Application
 Name=Kiri
 GenericName=Containers
-Comment=Run and share containers
+Comment=Run containers
 Exec=kiri ui
 Icon=kiri
 Terminal=false
@@ -630,7 +625,6 @@ pub(crate) fn set_linux_autostart_at(config_dir: &std::path::Path, on: bool) -> 
 
 fn quit_with(
     stop_on_quit: bool,
-    close_shares: impl FnOnce(),
     stop_containers: impl FnOnce() -> io::Result<()>,
     mark_stopped: impl FnOnce(),
     stop_daemon: impl FnOnce(),
@@ -638,7 +632,6 @@ fn quit_with(
     if !stop_on_quit {
         return;
     }
-    close_shares();
     let _ = stop_containers();
     mark_stopped();
     stop_daemon();
@@ -710,24 +703,13 @@ fn page_gone() {
 }
 
 fn set_pref(name: &str, value: serde_json::Value) {
-    if !matches!(name, "announceSeen" | "announceOffered" | "font" | "mono" | "scale" | "termH" | "termFs" | "termFont" | "domainsAsked" | "theme" | "accent" | "importSeen" | "updateAuto" | "updateSkip" | "updateSnoozeUntil" | "forgeSkip" | "forgeSnoozeUntil" | "columnWidths" | "crashReports" | "ctxSnooze" | "ctxBack" | "logSize" | "starAsked" | "setupSkip" | "lang" | "langAsked" | "closeButton" | "startAtLogin" | "stopOnQuit") {
+    if !matches!(name, "font" | "mono" | "scale" | "termH" | "termFs" | "termFont" | "domainsAsked" | "theme" | "accent" | "importSeen" | "columnWidths" | "ctxSnooze" | "ctxBack" | "logSize" | "setupSkip" | "lang" | "langAsked" | "closeButton" | "startAtLogin" | "stopOnQuit") {
         return;
     }
     let Some(path) = prefs_path() else { return };
     let mut all = prefs();
     if !all.is_object() {
         all = serde_json::json!({});
-    }
-    // Crash reports go from when they're turned on: crashes from before that
-    // wait for the person to pick them.
-    if name == "crashReports" {
-        if value != true {
-            if let Some(o) = all.as_object_mut() {
-                o.remove("crashReportsSince");
-            }
-        } else if all[name] != true {
-            all["crashReportsSince"] = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()).into();
-        }
     }
     all[name] = value;
     let tmp = path.with_extension("json.tmp");
@@ -800,65 +782,6 @@ fn native_build(set: Option<bool>) {
     let mut v = client::get("/kiri/builder").unwrap_or_else(|e| serde_json::json!({"error": e.to_string()}));
     v["type"] = "nativebuild".into();
     emit(v.to_string());
-}
-
-fn forge_check() {
-    match client::request("GET", "/kiri/builder/check", None) {
-        Ok(r) if r.ok() => {
-            let mut v = r.json();
-            let has_upd = v["update_available"].as_bool() == Some(true);
-            v["type"] = "forgecheck".into();
-            v["manual"] = true.into();
-            emit(v.to_string());
-            if has_upd {
-                native_build(None);
-            }
-        }
-        Ok(r) => emit(serde_json::json!({"type": "forgecheck", "manual": true, "error": r.error()}).to_string()),
-        Err(e) => emit(serde_json::json!({"type": "forgecheck", "manual": true, "error": e.to_string()}).to_string()),
-    }
-}
-
-/// Checks for a standalone `kiri-forge` update in the background without waking
-/// an idle VM or showing transient errors when the daemon isn't running.
-fn forge_check_bg(manual: bool) {
-    if !manual && prefs()["updateAuto"] == false {
-        return;
-    }
-    if let Ok(mut v) = client::get_background("/kiri/builder/check") {
-        let has_upd = v["update_available"].as_bool() == Some(true);
-        v["type"] = "forgecheck".into();
-        v["manual"] = manual.into();
-        emit(v.to_string());
-        if has_upd && let Ok(mut nv) = client::get_background("/kiri/builder") {
-            nv["type"] = "nativebuild".into();
-            emit(nv.to_string());
-        }
-    }
-}
-
-fn forge_update() {
-    let began = std::time::Instant::now();
-    match client::request("POST", "/kiri/builder/update", None) {
-        Ok(r) if r.ok() => {
-            let mut v = r.json();
-            let ver = v["updated_to"].as_str().or_else(|| v["forge"]["version"].as_str()).unwrap_or_default().to_owned();
-            v["type"] = "nativebuild".into();
-            emit(v.to_string());
-            emit(serde_json::json!({"type": "forgeupdated", "updated_to": ver, "ms": began.elapsed().as_millis() as u64}).to_string());
-            emit(notice("ok", &format!("Forge {ver} · {}", tr("Installed"))));
-        }
-        Ok(r) => {
-            let err = r.error();
-            emit(serde_json::json!({"type": "forgeupdated", "error": err}).to_string());
-            emit(notice("error", &trf("Couldn't download it: {error}", &[("error", &err)])));
-        }
-        Err(e) => {
-            let err = e.to_string();
-            emit(serde_json::json!({"type": "forgeupdated", "error": err}).to_string());
-            emit(notice("error", &trf("Couldn't download it: {error}", &[("error", &err)])));
-        }
-    }
 }
 
 /// Settings → Domains: reads (or moves, then reads) the routers' ports.
@@ -1267,90 +1190,21 @@ fn resources(save: Option<serde_json::Value>) {
     }
 }
 
-/// A docker CLI from elsewhere (Docker Desktop, OrbStack, Homebrew): Kiri
-/// Lite then has nothing to download. An app opened from Finder has a short
-/// PATH, so the usual places are looked at too.
-fn other_docker_cli() -> bool {
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
-    let mut dirs: Vec<std::path::PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
-    dirs.extend([std::path::PathBuf::from("/usr/local/bin"), std::path::PathBuf::from("/opt/homebrew/bin"), home.join(".orbstack/bin")]);
-    dirs.iter().any(|d| d.join("docker").is_file())
-}
-
-/// Downloads Kiri Lite's tools in the background, with progress for the page.
-fn setup_tools() {
-    std::thread::spawn(|| {
-        let mut last = std::time::Instant::now();
-        let result = crate::tools::ensure(&mut |file, index, count, pct| {
-            if pct == 100 || last.elapsed() > Duration::from_millis(150) {
-                last = std::time::Instant::now();
-                emit(serde_json::json!({"type": "tools", "state": "downloading", "file": file, "index": index, "count": count, "pct": pct}).to_string());
-            }
-        });
-        match result.and_then(|()| setup::after_tools()) {
-            Ok(()) => emit(serde_json::json!({"type": "tools", "state": "done"}).to_string()),
-            Err(e) => emit(serde_json::json!({"type": "tools", "state": "error", "error": e.to_string()}).to_string()),
-        }
-    });
-}
-
-/// The status bar's left side: this build, and which engine `docker` talks
-/// to by default (`DOCKER_CONTEXT`, else the CLI config's current context).
-/// Set by the card's ×-in-the-chip: stops a download in progress.
-static UPDATE_CANCEL: AtomicBool = AtomicBool::new(false);
-/// A download or staged-update install is running; overlapping calls skip.
-static UPDATE_RUNNING: AtomicBool = AtomicBool::new(false);
-/// Background (`!manual`) update check single-flight guard (`ready_background` + `recheck`).
-static BG_UPDATE_CHECK_RUNNING: AtomicBool = AtomicBool::new(false);
-/// Manual (`Check for Updates…` / `Check now`) update check single-flight guard.
-static MANUAL_UPDATE_CHECK_RUNNING: AtomicBool = AtomicBool::new(false);
-/// Engine restart single-flight guard across `restart_engine_now` and `update_restart`.
+/// only one local engine restart may run at a time
 static ENGINE_RESTART_RUNNING: AtomicBool = AtomicBool::new(false);
 
-#[cfg(target_os = "macos")]
-pub(super) fn update_in_flight() -> bool {
-    UPDATE_RUNNING.load(Ordering::Acquire) || ENGINE_RESTART_RUNNING.load(Ordering::Acquire)
-}
-
-/// About's update row: what the last check found. `state` is uptodate,
-/// available, package (Linux: a new .deb or .rpm), test, dev or error.
-fn update_state(state: &str, latest: Option<&str>, error: Option<String>) {
-    let checked = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-    emit(serde_json::json!({"type": "updatestate", "state": state, "current": env!("CARGO_PKG_VERSION"), "latest": latest, "error": error, "checked": checked}).to_string());
-}
-
-/// Tells the page what there is: a staged update ("updateready"), else a
-/// newer release ("update"); and whether the engine runs an older build than
-/// the app ("enginestale"). `manual` (Check for Updates…, About's Check now)
-/// also says when there is nothing new, and shows a skipped or snoozed
-/// version again. With "Check for updates automatically" off, only a manual
-/// check asks the feed.
-fn update_check(manual: bool) {
-    let flag = if manual { &MANUAL_UPDATE_CHECK_RUNNING } else { &BG_UPDATE_CHECK_RUNNING };
-    let Some(_check_guard) = crate::update::try_enter_single_flight(flag) else {
-        return;
-    };
-    // Once, when the window opens: an older `kiri` that terminals run instead
-    // of this one is how an update or reinstall seems not to have happened.
-    if !manual && !crate::flavor::dev()
+fn check_local_engine() {
+    if !crate::flavor::dev()
         && let Some(p) = crate::stale::stale_kiri()
     {
         emit(notice("error", &trf("{path} comes first on your PATH, so terminals run it instead of this Kiri. If it's an older Kiri, remove it: rm {path}", &[("path", &p.display())])));
     }
-    if let Some(v) = crate::client::request("GET", "/version", None).ok().filter(|r| r.ok()).and_then(|r| crate::client::kiri_version(&r.json()).map(str::to_owned))
+    if let Some(v) = client::request("GET", "/version", None).ok().filter(|r| r.ok()).and_then(|r| client::kiri_version(&r.json()).map(str::to_owned))
         && update::newer(env!("CARGO_PKG_VERSION"), &v)
     {
-        // An update went in and the engine still runs the old build: move it
-        // over now, rather than asking. The card shows only if that fails.
-        if manual {
-            emit(serde_json::json!({"type": "enginestale", "version": v}).to_string());
-        } else {
-            diag::info!("the engine runs an older Kiri; restarting it", engine = v, app = env!("CARGO_PKG_VERSION"));
-            restart_engine_now();
-        }
+        diag::info!("the engine runs an older Kiri; restarting it", engine = v, app = env!("CARGO_PKG_VERSION"));
+        restart_engine_now();
     }
-    std::thread::spawn(move || forge_check_bg(manual));
-    feed_check_inner(manual);
 }
 
 /// Restarts the engine on this build, and tells the page: the engine toast
@@ -1376,165 +1230,6 @@ fn restart_engine_now() {
             }
         }
     }
-}
-
-/// Whether the feed has a newer release, and one already staged; the
-/// window's check and the 6-hourly one (recheck.rs).
-fn feed_check(manual: bool) {
-    let flag = if manual { &MANUAL_UPDATE_CHECK_RUNNING } else { &BG_UPDATE_CHECK_RUNNING };
-    let Some(_check_guard) = crate::update::try_enter_single_flight(flag) else {
-        return;
-    };
-    feed_check_inner(manual);
-}
-
-fn feed_check_inner(manual: bool) {
-    // Kiri Dev is rebuilt from source, never updated from the feed, unless
-    // KIRI_UPDATE_URL names a test feed (to try the update card and What's new).
-    if crate::flavor::dev() && std::env::var_os("KIRI_UPDATE_URL").is_none() {
-        if manual {
-            emit(notice("ok", &trf("{app} doesn't update itself: rebuild it with cargo xtask app-dev", &[("app", &crate::flavor::APP)])));
-        }
-        update_state("dev", None, None);
-        return;
-    }
-    // A test build (0.1.8-dev.42, scripts/ci/test-version.sh) isn't updated
-    // from the feed either: it would "update" back to the release it came from.
-    if env!("CARGO_PKG_VERSION").contains("-dev") {
-        if manual {
-            emit(notice("ok", &trf("Kiri {version} is a test build: it doesn't update itself", &[("version", &env!("CARGO_PKG_VERSION"))])));
-        }
-        update_state("test", None, None);
-        return;
-    }
-    if let Some(v) = update::staged() {
-        emit(serde_json::json!({"type": "updateready", "version": v}).to_string());
-        return;
-    }
-    if !manual && prefs()["updateAuto"] == false {
-        return;
-    }
-    recheck::checked();
-    // Linux's kiri comes from a .deb or .rpm, and Homebrew's formula lives in
-    // Cellar: the feed only says whether a newer one exists, so no self-update
-    // card is shown.
-    #[cfg(target_os = "macos")]
-    let package_managed = update::managed_by_homebrew_formula();
-    #[cfg(not(target_os = "macos"))]
-    let package_managed = cfg!(target_os = "linux");
-    if package_managed {
-        match update::latest() {
-            Ok(r) => update_state("package", update::newer(&r.version, env!("CARGO_PKG_VERSION")).then_some(r.version.as_str()), None),
-            Err(e) => update_state("error", None, Some(e.to_string())),
-        }
-        announce_installed(None);
-        return;
-    }
-    match update::latest() {
-        Ok(r) if update::newer(&r.version, env!("CARGO_PKG_VERSION")) => {
-            let r = with_announce(r);
-            update_state("available", Some(&r.version), None);
-            emit(serde_json::json!({"type": "update", "release": r, "current": env!("CARGO_PKG_VERSION"), "manual": manual}).to_string());
-        }
-        Ok(r) => {
-            update_state("uptodate", None, None);
-            if manual {
-                emit(notice("ok", &trf("Kiri {version} is the newest version", &[("version", &env!("CARGO_PKG_VERSION"))])));
-            }
-            announce_installed(Some(r));
-        }
-        Err(e) => {
-            update_state("error", None, Some(e.to_string()));
-            if manual {
-                emit(notice("error", &trf("Couldn't check for updates: {error}", &[("error", &e)])));
-            }
-        }
-    }
-}
-
-/// The release with its announcement's pictures fetched and checked.
-#[cfg(target_os = "macos")]
-fn with_announce(mut r: update::Release) -> update::Release {
-    announce::prepare(&mut r);
-    r
-}
-/// Linux's window offers no update, so nothing is announced before one.
-#[cfg(not(target_os = "macos"))]
-fn with_announce(r: update::Release) -> update::Release {
-    r
-}
-
-/// Once after an update: what the feed announces for the Kiri now running.
-#[cfg(target_os = "macos")]
-fn announce_installed(r: Option<update::Release>) {
-    announce::after_update(r);
-}
-/// Linux's window reads no release of its own, so the feed is asked here.
-#[cfg(not(target_os = "macos"))]
-fn announce_installed(_: Option<update::Release>) {
-    announce::after_update(None);
-}
-
-/// Download on the card: fetches, checks and stages the release in the
-/// background, reporting progress a few times a second.
-fn update_download() {
-    let Some(run_guard) = crate::update::try_enter_single_flight(&UPDATE_RUNNING) else {
-        return;
-    };
-    UPDATE_CANCEL.store(false, Ordering::Relaxed);
-    let _ = std::thread::Builder::new().name("kiri-update".into()).spawn(move || {
-        let result = {
-            let _guard = run_guard;
-            update::latest().and_then(|r| {
-                let mut last = std::time::Instant::now() - Duration::from_secs(1);
-                update::download(
-                    &r,
-                    &mut |got, total| {
-                        if last.elapsed() >= Duration::from_millis(250) {
-                            last = std::time::Instant::now();
-                            emit(serde_json::json!({"type": "updateprogress", "got": got, "total": total}).to_string());
-                        }
-                    },
-                    &UPDATE_CANCEL,
-                )
-                .map(|()| r.version)
-            })
-        };
-        emit(match result {
-            Ok(v) => serde_json::json!({"type": "updateready", "version": v}).to_string(),
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => r#"{"type":"updatecancelled"}"#.to_owned(),
-            Err(e) => serde_json::json!({"type": "updateerror", "error": e.to_string()}).to_string(),
-        });
-    });
-}
-
-/// Restart now: the staged app goes in, the engine restarts on it, and the
-/// new window opens once this one has quit.
-fn update_restart() {
-    let Some(_run_guard) = crate::update::try_enter_single_flight(&UPDATE_RUNNING) else {
-        return;
-    };
-    let Some(_restart_guard) = crate::update::try_enter_single_flight(&ENGINE_RESTART_RUNNING) else {
-        return;
-    };
-    match update::install_staged() {
-        Ok(version) => {
-            // The new window restarts it too if this doesn't work out.
-            if let Err(e) = update::restart_engine(&version) {
-                diag::error!("the engine did not restart on the update", version = version, error = e);
-            }
-            reopen_after_exit();
-            window::quit();
-        }
-        Err(e) => emit(serde_json::json!({"type": "updateerror", "error": e.to_string()}).to_string()),
-    }
-}
-
-/// Opens the app (by then the new one) as soon as this process has gone.
-fn reopen_after_exit() {
-    let Ok(app) = update::app() else { return };
-    let script = "while /bin/kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.2; done; exec /usr/bin/open \"$2\"";
-    let _ = std::process::Command::new("/bin/sh").args(["-c", script, "sh", &std::process::id().to_string()]).arg(&app).spawn();
 }
 
 fn docker_state() -> (String, String) {
@@ -1580,7 +1275,7 @@ fn emit_docker_state_if_changed() {
 /// Which names containers answer at now.
 fn domains_event() -> String {
     let on = crate::daemon::dns::installed();
-    serde_json::json!({"type": "domains", "on": on, "suffix": if on { "kiri.local" } else { "kiri.localhost" }, "https": crate::daemon::tls::trusted()}).to_string()
+    serde_json::json!({"type": "domains", "configurable": !crate::flavor::dev(), "on": on, "suffix": if on { "kiri.local" } else { "kiri.localhost" }, "https": crate::daemon::tls::trusted()}).to_string()
 }
 
 /// Settings → About: this build, and the engine as the daemon reports it.
@@ -2306,9 +2001,9 @@ mod tests {
 
     #[test]
     fn page_command_ids_may_be_numbers() {
-        let msg: super::PageCmd = serde_json::from_str(r#"{"cmd":"unshare","id":7}"#).unwrap();
+        let msg: super::PageCmd = serde_json::from_str(r#"{"cmd":"refresh","id":7}"#).unwrap();
         assert_eq!(msg.id, "7");
-        let msg: super::PageCmd = serde_json::from_str(r#"{"cmd":"unshare","id":"8"}"#).unwrap();
+        let msg: super::PageCmd = serde_json::from_str(r#"{"cmd":"refresh","id":"8"}"#).unwrap();
         assert_eq!(msg.id, "8");
         let msg: super::PageCmd = serde_json::from_str(r#"{"cmd":"refresh"}"#).unwrap();
         assert_eq!(msg.id, "");
@@ -2334,17 +2029,8 @@ mod tests {
         super::set_pref("font", "Georgia".into());
         super::set_pref("scale", 1.1.into());
         super::set_pref("script", "x".into());
-        super::set_pref("starAsked", true.into());
         let p = super::prefs();
         assert_eq!((p["font"].as_str(), p["scale"].as_f64(), p.get("script")), (Some("Georgia"), Some(1.1), None));
-        assert_eq!(p["starAsked"], true);
-        // Check for updates automatically stays off across launches.
-        super::set_pref("updateAuto", false.into());
-        assert_eq!(super::prefs()["updateAuto"], false);
-        super::set_pref("forgeSkip", "0.1.1".into());
-        super::set_pref("forgeSnoozeUntil", 1700000000000u64.into());
-        assert_eq!(super::prefs()["forgeSkip"], "0.1.1");
-        assert_eq!(super::prefs()["forgeSnoozeUntil"], 1700000000000u64);
         // Start at sign-in and Stop engine on quit persist in ui.json.
         assert_eq!(super::prefs()["stopOnQuit"], false);
         super::set_pref("stopOnQuit", true.into());
@@ -2357,18 +2043,6 @@ mod tests {
         assert_eq!(super::prefs()["startAtLogin"], false);
         super::set_pref("startAtLogin", true.into());
         assert_eq!(super::prefs()["startAtLogin"], true);
-        // Crash reports remember when they were turned on, and only the
-        // setting itself can say so.
-        super::set_pref("crashReportsSince", 1.into());
-        assert_eq!(super::prefs().get("crashReportsSince"), None);
-        super::set_pref("crashReports", true.into());
-        let since = super::prefs()["crashReportsSince"].as_u64().unwrap();
-        assert!(since > 1);
-        std::fs::write(dir.join("ui.json"), super::prefs().to_string().replace(&since.to_string(), "5")).unwrap();
-        super::set_pref("crashReports", true.into());
-        assert_eq!(super::prefs()["crashReportsSince"], 5, "already on: its time stays");
-        super::set_pref("crashReports", false.into());
-        assert_eq!(super::prefs().get("crashReportsSince"), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2377,7 +2051,6 @@ mod tests {
         let steps = std::cell::RefCell::new(Vec::new());
         super::quit_with(
             false,
-            || steps.borrow_mut().push("shares"),
             || {
                 steps.borrow_mut().push("stop_containers");
                 Ok(())
@@ -2389,7 +2062,6 @@ mod tests {
 
         super::quit_with(
             true,
-            || steps.borrow_mut().push("shares"),
             || {
                 steps.borrow_mut().push("stop_containers");
                 Ok(())
@@ -2397,7 +2069,7 @@ mod tests {
             || steps.borrow_mut().push("mark_stopped"),
             || steps.borrow_mut().push("stop_daemon"),
         );
-        assert_eq!(*steps.borrow(), ["shares", "stop_containers", "mark_stopped", "stop_daemon"]);
+        assert_eq!(*steps.borrow(), ["stop_containers", "mark_stopped", "stop_daemon"]);
     }
 
     #[test]
@@ -2564,10 +2236,6 @@ fn ready_background(tx: &Sender<Cmd>, autostart: bool) {
         fonts_event();
     });
     emit(serde_json::json!({"type": "prefs", "prefs": prefs()}).to_string());
-    // KIRI_STAR_PROMPT=1 shows the star card now, asked before or not (for testing).
-    if std::env::var_os("KIRI_STAR_PROMPT").is_some() {
-        emit(r#"{"type":"starprompt"}"#.to_owned());
-    }
     ask_language();
     // The first time the app opens: ask, once, whether to use *.kiri.local (the Mac only, so far).
     if cfg!(target_os = "macos") && !crate::flavor::dev() && !crate::daemon::dns::installed() && prefs()["domainsAsked"] != true {
@@ -2575,22 +2243,13 @@ fn ready_background(tx: &Sender<Cmd>, autostart: bool) {
         emit(r#"{"type":"welcome"}"#.to_owned());
     }
     std::thread::spawn(storage_status);
-    // A crash since the window last opened, for the page to
-    // offer a report; crash files go if the person allowed it.
+    // show recent local crashes in the diagnostics settings
     std::thread::spawn(|| {
         if let Some(crash) = diag::report::last_crash() {
             emit(crash.to_string());
         }
     });
-    diag::report::spawn_crash_sender(Duration::from_secs(5), None);
-    // A newer release, checked when the window opens and every 6
-    // hours after (recheck.rs), quietly; one already downloaded; an
-    // engine still on an older build.
-    std::thread::spawn(|| update_check(false));
-    recheck::start(|| {
-        feed_check(false);
-        forge_check_bg(false);
-    });
+    std::thread::spawn(check_local_engine);
     // Another engine is here and nobody has chosen: ask once which
     // builder docker build uses (after the welcome, if that shows).
     std::thread::spawn(|| {
@@ -2603,11 +2262,6 @@ fn ready_background(tx: &Sender<Cmd>, autostart: bool) {
     // window stays responsive from its first frame.
     let tx = tx.clone();
     let _ = std::thread::Builder::new().name("kiri-ready".into()).spawn(move || {
-        // Kiri Lite: fetch the docker CLI, Compose and buildx the
-        // first time, unless this Mac already has a docker CLI.
-        if crate::tools::lite() && !crate::tools::installed() && !other_docker_cli() {
-            setup_tools();
-        }
         emit(domains_event());
         emit_docker_state();
         // Linux: Kiri checks it can run containers for this account
@@ -2705,31 +2359,6 @@ fn handle_with(
         // Settings: font lists, read off the main thread so the window keeps drawing.
         "fonts" => {
             std::thread::spawn(|| emit(fonts_event().to_owned()));
-            Ok(())
-        }
-        // About's Check now.
-        "updatecheck" => {
-            std::thread::spawn(|| update_check(true));
-            Ok(())
-        }
-        // The update card and the status bar's update chip.
-        "updatedownload" => {
-            update_download();
-            Ok(())
-        }
-        "updatecancel" => {
-            UPDATE_CANCEL.store(true, Ordering::Relaxed);
-            Ok(())
-        }
-        "updaterestart" => {
-            std::thread::spawn(update_restart);
-            Ok(())
-        }
-        // What's new: the feed names the page; notes_url_ok says which open.
-        "updatenotes" => {
-            if notes_url_ok(&msg.name) {
-                open(&msg.name);
-            }
             Ok(())
         }
         "restartengine" => {
@@ -2866,66 +2495,9 @@ fn handle_with(
             });
             Ok(())
         }
-        // Share: public links for a port or container, and the Share account.
-        "shares" => {
-            sharing::list();
-            Ok(())
-        }
-        "share" => {
-            sharing::open(msg.name, msg.value.as_str().unwrap_or_default().to_owned());
-            Ok(())
-        }
-        // A Kubernetes service or pod: value {ip, port, label}.
-        "k8sshare" => {
-            let v = &msg.value;
-            let port = v["port"].as_u64().and_then(|p| u16::try_from(p).ok()).unwrap_or(0);
-            sharing::open_k8s(msg.name, v["ip"].as_str().unwrap_or_default().to_owned(), port, v["label"].as_str().unwrap_or_default().to_owned(), v["name"].as_str().unwrap_or_default().to_owned());
-            Ok(())
-        }
-        "shareusage" => {
-            sharing::usage();
-            Ok(())
-        }
-        // The account's live tunnels from every computer, and closing one this window didn't open.
         // What the window costs, for the status bar.
         "usage" => {
             std::thread::spawn(|| emit(usage::event()));
-            Ok(())
-        }
-        "sharetraffic" => {
-            sharing::traffic();
-            Ok(())
-        }
-        "sharetunnels" => {
-            sharing::tunnels();
-            Ok(())
-        }
-        "sharestop" => {
-            sharing::stop_tunnel(msg.name);
-            Ok(())
-        }
-        "sharebrowse" => {
-            sharing::browse_tunnel(&msg.name);
-            Ok(())
-        }
-        "unshare" => {
-            sharing::close(msg.id.parse().unwrap_or(0));
-            Ok(())
-        }
-        "shareopen" => {
-            sharing::browse(msg.id.parse().unwrap_or(0));
-            Ok(())
-        }
-        "sharelogin" => {
-            sharing::sign_in();
-            Ok(())
-        }
-        "sharecancel" => {
-            sharing::cancel_sign_in();
-            Ok(())
-        }
-        "sharelogout" => {
-            sharing::sign_out();
             Ok(())
         }
         // The built-in terminal: its shells, and its own clipboard and links.
@@ -2956,10 +2528,6 @@ fn handle_with(
             if !msg.name.is_empty() && msg.name.len() <= 4096 {
                 window::copy(&msg.name);
             }
-            Ok(())
-        }
-        "advisory" => {
-            crate::scan::open_advisory(&msg.name);
             Ok(())
         }
         // Images → an image's layers.
@@ -3196,14 +2764,6 @@ fn handle_with(
             std::thread::spawn(move || builder_settings(Some(body)));
             Ok(())
         }
-        "forgecheck" => {
-            std::thread::spawn(forge_check);
-            Ok(())
-        }
-        "forgeupdate" => {
-            std::thread::spawn(forge_update);
-            Ok(())
-        }
         // Settings → Network: macOS outbound VM traffic (vm.json shared_nat).
         "vmnet" => {
             std::thread::spawn(|| vm_net(None));
@@ -3271,10 +2831,6 @@ fn handle_with(
         }
         "logs" => {
             detail::logs(msg.id);
-            Ok(())
-        }
-        "toolsretry" => {
-            setup_tools();
             Ok(())
         }
         "logsstop" => {
@@ -3363,8 +2919,7 @@ fn handle_with(
             });
             Ok(())
         }
-        // Only Kiri's own pages and the containers' own addresses: a page
-        // cannot open arbitrary URLs (weburl.rs, shared with Windows).
+        // open container addresses using the same rules as Windows
         "open" => {
             if crate::weburl::allowed(&msg.name) {
                 open(&msg.name);
@@ -3392,12 +2947,7 @@ fn handle_with(
             window::zoom();
             Ok(())
         }
-        // Diagnostics, for the error Details and Settings → Diagnostics:
-        // the log (`name` a part or "", `id` an op, `value`
-        // {errors, n}), a report saved to the Desktop, or sent
-        // (`value` {containers} adds the container list), the
-        // recent crash files, one of them sent (`name`), and the
-        // logs folder in Finder.
+        // local logs, crash files and diagnostic report export
         "diaglogs" => {
             let (part, op) = (msg.name, msg.id);
             let (errors, n) = (msg.value["errors"] == true, msg.value["n"].as_u64().unwrap_or(200) as usize);
@@ -3418,40 +2968,8 @@ fn handle_with(
             });
             Ok(())
         }
-        "diagsend" => {
-            let containers = msg.value["containers"] == true;
-            std::thread::spawn(move || {
-                let _op = diag::enter_op(diag::new_op("diagsend"));
-                let sent = diag::report::report_text(containers).and_then(|text| diag::report::send("report", diag::Part::Ui, std::time::SystemTime::now(), &text));
-                emit(match sent {
-                    Ok(id) => {
-                        diag::info!("report sent", id = id);
-                        serde_json::json!({"type": "diagsend", "id": id})
-                    }
-                    Err(e) => {
-                        diag::warn!("report not sent", error = e);
-                        serde_json::json!({"type": "diagsend", "error": e.to_string()})
-                    }
-                }.to_string())
-            });
-            Ok(())
-        }
         "diagcrashes" => {
             std::thread::spawn(|| emit(diag::report::page_crashes(10).to_string()));
-            Ok(())
-        }
-        "diagsendcrash" => {
-            let name = msg.name;
-            std::thread::spawn(move || {
-                let _op = diag::enter_op(diag::new_op("diagsend"));
-                emit(match diag::report::send_crash(&name) {
-                    Ok(id) => serde_json::json!({"type": "diagsendcrash", "name": name, "id": id}),
-                    Err(e) => {
-                        diag::warn!("crash report not sent", file = name, error = e);
-                        serde_json::json!({"type": "diagsendcrash", "name": name, "error": e.to_string()})
-                    }
-                }.to_string())
-            });
             Ok(())
         }
         "diagfolder" => {
@@ -3560,44 +3078,6 @@ mod event_filter_tests {
         }
         for state_action in ["create", "start", "die", "stop", "pause", "unpause", "destroy", "pull", "delete"] {
             assert!(super::event_changes_state(&serde_json::json!({"Type": "container", "Action": state_action})));
-        }
-    }
-}
-
-/// What's new's Read more: the feed names the page, so only a runkiri.com
-/// page, one of Kiri's releases on GitHub or Kiri Forge's repository there is
-/// opened.
-fn notes_url_ok(url: &str) -> bool {
-    const FORGE: &str = "https://github.com/libracoder/kiri-forge";
-    url == FORGE
-        || ["https://runkiri.com/", "https://github.com/libracoder/kiri/releases/", "https://github.com/libracoder/kiri-forge/"]
-            .iter()
-            .any(|p| url.strip_prefix(p).is_some_and(|rest| !rest.contains("..") && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~/#".contains(&b))))
-}
-
-#[cfg(test)]
-mod notes_url_tests {
-    use super::notes_url_ok;
-
-    #[test]
-    fn only_runkiri_and_kiri_releases_open() {
-        assert!(notes_url_ok("https://runkiri.com/blog/kiri-0-3-0/"));
-        assert!(notes_url_ok("https://github.com/libracoder/kiri/releases/tag/v0.3.0"));
-        assert!(notes_url_ok("https://github.com/libracoder/kiri-forge"));
-        assert!(notes_url_ok("https://github.com/libracoder/kiri-forge/releases"));
-        for bad in [
-            "https://github.com/other/repo",
-            "https://github.com/libracoder/kiri/issues/1",
-            "https://github.com/libracoder/kiri-forge-other",
-            "https://github.com/libracoder/kiri/releases/../../../other/repo",
-            "https://runkiri.com/../x",
-            "https://github.com/libracoder/kiri-forge/x?y",
-            "https://github.com.evil.example/libracoder/kiri/releases/",
-            "http://github.com/libracoder/kiri/releases/x",
-            "https://github.com/libracoder/kiri/releases/x?y",
-            "https://runkiri.com/@x",
-        ] {
-            assert!(!notes_url_ok(bad), "{bad}");
         }
     }
 }

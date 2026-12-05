@@ -1,6 +1,5 @@
 //! `kiri builder` and `kiri forge`: which builder `kiri build` uses, Forge
-//! (Kiri's standalone `kiri-forge` build engine) or BuildKit, plus independent
-//! `kiri-forge` update checks, verified hot-swap installations, and Windows
+//! (Kiri's locally installed `kiri-forge` build engine) or BuildKit, and Windows
 //! parity (`kiri build`, `kiri builder`, `kiri forge`, and multicall `kiri-forge.exe`).
 //!
 //! Forge is on by default. Three ways to choose, in this order (the first one
@@ -18,8 +17,6 @@
 //! is (`--builder kiri`, `kiri builder use kiri`).
 
 use std::io;
-#[cfg(unix)]
-use std::io::Write as _;
 
 use serde_json::Value;
 #[cfg(unix)]
@@ -58,7 +55,6 @@ pub enum Cmd {
     Status,
     Use(Builder),
     Check,
-    Update { yes: bool },
     Help,
     /// `kiri builder use` with nothing after it.
     Usage,
@@ -71,14 +67,10 @@ pub fn parse(args: &[String]) -> Option<Cmd> {
     match a.as_slice() {
         [] | ["status"] => Some(Cmd::Status),
         ["-h" | "--help" | "help"]
-        | ["use", "-h" | "--help"]
-        | ["check", "-h" | "--help"]
-        | ["update", "-h" | "--help"] => Some(Cmd::Help),
+        | ["use", "-h" | "--help"] => Some(Cmd::Help),
         ["use"] => Some(Cmd::Usage),
         ["use", b] => Builder::parse(b).map(Cmd::Use),
-        ["check"] | ["update", "--check"] => Some(Cmd::Check),
-        ["update"] => Some(Cmd::Update { yes: false }),
-        ["update", "-y" | "--yes"] => Some(Cmd::Update { yes: true }),
+        ["check" | "update", ..] => Some(Cmd::Check),
         _ => None,
     }
 }
@@ -86,8 +78,6 @@ pub fn parse(args: &[String]) -> Option<Cmd> {
 pub const HELP: &str = "\
 usage: kiri builder [status]
        kiri builder use forge|buildkit
-       kiri builder check
-       kiri builder update [-y|--yes]
 
 Which builder kiri build uses: Forge, Kiri's own build engine, or BuildKit.
 
@@ -99,8 +89,6 @@ Commands:
   status            Show which builder kiri build uses and Forge's version
   use forge         Build with Forge from now on (the default; use kiri is the same)
   use buildkit      Build with BuildKit from now on
-  check             Check for a newer standalone kiri-forge release
-  update [-y|--yes] Download, verify, and install the latest kiri-forge
 
 For one build:   kiri build --builder forge|buildkit ...
 For a terminal:  KIRI_NATIVE_BUILD=1 (Forge) or KIRI_NATIVE_BUILD=0 (BuildKit)
@@ -113,14 +101,11 @@ kiri builder use NAME (a buildx builder).
 
 pub const FORGE_HELP: &str = "\
 usage: kiri forge [build] [OPTIONS] CONTEXT
-       kiri forge check | update [-y|--yes]
        kiri forge images | rmi | du | prune | version
 
-Build images with Forge (Kiri's standalone build engine, kiri-forge), or manage
-standalone Forge releases and cache:
+Build images with Forge (Kiri's locally installed build engine, kiri-forge), or manage
+its cache:
   kiri forge [OPTIONS] .       Build with Forge (`build` is optional)
-  kiri forge check             Check for a newer kiri-forge release
-  kiri forge update [-y|--yes] Download, verify, and install the latest kiri-forge
   kiri forge SUBCOMMAND ...    Run `kiri-forge SUBCOMMAND` (build, images, rmi, du, prune, version)
 ";
 
@@ -130,10 +115,6 @@ const WSLENV_VARS: &[&str] = &[
     "KIRI_NATIVE_BUILD",
     "KIRI_FORGE_BIN",
     "KIRI_FORGE_DIR",
-    "KIRI_FORGE_FEED_URL",
-    "KIRI_FORGE_PUBLIC_KEY",
-    "KIRI_FORGE_ALLOW_UNSIGNED",
-    "KIRI_FORGE_NO_AUTO_INSTALL",
     "KIRI_FORGE_PROG",
     "KIRI_BUILD_TIMING",
     "KIRI_FALLBACK_EXIT",
@@ -337,10 +318,11 @@ pub fn run_windows(args: &[String]) -> io::Result<()> {
             Ok(())
         }
         Cmd::Usage => Err(io::Error::other("usage: kiri builder use forge|buildkit")),
-        Cmd::Status | Cmd::Use(_) | Cmd::Check | Cmd::Update { .. } => {
+        Cmd::Status | Cmd::Use(_) => {
             let all: Vec<String> = std::iter::once("builder".to_owned()).chain(args.iter().cloned()).collect();
             crate::wsl::run_with_env(&all, WSLENV_VARS)
         }
+        Cmd::Check => Err(io::Error::other("Forge online update commands have been removed")),
     }
 }
 
@@ -413,10 +395,7 @@ pub fn run_forge_windows_as(args: &[String], multicall_prog: Option<&str>) -> io
     }
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
     match a.as_slice() {
-        ["check", "-h" | "--help"] | ["update", "-h" | "--help"] => {
-            print!("{FORGE_HELP}");
-            return Ok(());
-        }
+        ["check" | "update", ..] => return Err(io::Error::other("Forge online update commands have been removed")),
         [] | ["-h" | "--help" | "help"] => {
             if multicall_prog.is_some() && crate::wsl::distro().is_some() {
                 let all: Vec<String> = std::iter::once("forge".to_owned()).chain(args.iter().cloned()).collect();
@@ -424,10 +403,6 @@ pub fn run_forge_windows_as(args: &[String], multicall_prog: Option<&str>) -> io
             }
             print!("{FORGE_HELP}");
             return Ok(());
-        }
-        ["check"] | ["update", "--check"] | ["update"] | ["update", "-y" | "--yes"] => {
-            let all: Vec<String> = std::iter::once("forge".to_owned()).chain(args.iter().cloned()).collect();
-            return crate::wsl::run_with_env(&all, WSLENV_VARS);
         }
         _ => {}
     }
@@ -481,8 +456,7 @@ pub fn run(args: &[String]) -> io::Result<()> {
             return Ok(());
         }
         Cmd::Usage => return Err(io::Error::other("usage: kiri builder use forge|buildkit")),
-        Cmd::Check => return run_check(),
-        Cmd::Update { yes } => return run_update(yes),
+        Cmd::Check => return Err(io::Error::other("Forge online update commands have been removed")),
         _ => {}
     }
     if !crate::client::alive() {
@@ -511,11 +485,8 @@ fn forge_binary_for_cli() -> io::Result<crate::forge_mgr::ForgeBinary> {
     if let Some(bin) = crate::forge_mgr::best_binary() {
         return Ok(bin);
     }
-    if crate::forge_mgr::auto_install_enabled() {
-        return crate::forge_mgr::ensure_installed();
-    }
     Err(io::Error::other(
-        "kiri-forge is not installed (run `kiri forge update` to download it)",
+        "kiri-forge is not installed locally; install it with your package manager or set KIRI_FORGE_BIN to its path",
     ))
 }
 
@@ -574,10 +545,6 @@ pub fn run_forge_as(args: &[String], multicall_prog: Option<&str>) -> io::Result
     let prog = multicall_prog.or(env_prog.as_deref());
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
     match a.as_slice() {
-        ["check", "-h" | "--help"] | ["update", "-h" | "--help"] => {
-            print!("{FORGE_HELP}");
-            return Ok(());
-        }
         [] | ["-h" | "--help" | "help"] => {
             if prog.is_some()
                 && let Some(bin) = crate::forge_mgr::best_binary()
@@ -587,9 +554,7 @@ pub fn run_forge_as(args: &[String], multicall_prog: Option<&str>) -> io::Result
             print!("{FORGE_HELP}");
             return Ok(());
         }
-        ["check"] | ["update", "--check"] => return run_check(),
-        ["update"] => return run_update(false),
-        ["update", "-y" | "--yes"] => return run_update(true),
+        ["check", ..] | ["update", ..] => return Err(io::Error::other("Forge online update commands have been removed")),
         ["version", "-h" | "--help"] if prog.is_none() => {
             println!("Usage:  kiri forge version [--json]");
             return Ok(());
@@ -600,7 +565,7 @@ pub fn run_forge_as(args: &[String], multicall_prog: Option<&str>) -> io::Result
     if matches!(a.first().copied(), Some("version" | "-V" | "--version" | "__kiri-sandbox" | "__run-step" | "__kiri_plan_dockerfile")) {
         let Some(bin) = crate::forge_mgr::best_binary() else {
             return Err(io::Error::other(
-                "kiri-forge is not installed (run `kiri forge update` to download it)",
+                "kiri-forge is not installed locally; install it with your package manager or set KIRI_FORGE_BIN to its path",
             ));
         };
         return exec_forge_raw(&bin, prog, args);
@@ -643,105 +608,6 @@ pub fn run_forge_as(args: &[String], multicall_prog: Option<&str>) -> io::Result
 }
 
 #[cfg(unix)]
-pub(crate) fn check_info() -> io::Result<(Option<String>, String, bool, String)> {
-    if crate::client::alive() {
-        let r = crate::client::request("GET", "/kiri/builder/check", None)?;
-        if !r.ok() {
-            return Err(io::Error::other(format!("could not check for kiri-forge updates: {}", r.error())));
-        }
-        let v = r.json();
-        Ok((
-            v["current"].as_str().map(str::to_owned),
-            v["latest"].as_str().unwrap_or_default().to_owned(),
-            v["update_available"].as_bool().unwrap_or(false),
-            v["notes"].as_str().unwrap_or_default().to_owned(),
-        ))
-    } else {
-        let c = crate::forge_mgr::check_update()?;
-        Ok((c.current, c.latest, c.update_available, c.notes))
-    }
-}
-
-#[cfg(unix)]
-pub(crate) fn run_check() -> io::Result<()> {
-    let (current, latest, update_available, notes) = check_info()?;
-    match (current.as_deref(), update_available) {
-        (Some(cur), false) => println!("Forge (kiri-forge) {cur} is up to date"),
-        (Some(cur), true) => {
-            println!("Forge (kiri-forge) {latest} is available (installed: {cur}). Run `kiri builder update` to install it.");
-            if !notes.trim().is_empty() {
-                println!("{}", notes.trim());
-            }
-        }
-        (None, _) => {
-            println!("Forge (kiri-forge) {latest} is available (not installed). Run `kiri builder update` to install it.");
-        }
-    }
-    Ok(())
-}
-
-#[cfg(unix)]
-fn is_tty() -> bool {
-    // SAFETY: `isatty` inspects standard file descriptors 0 and 1 without side effects.
-    unsafe { libc::isatty(libc::STDIN_FILENO) == 1 && libc::isatty(libc::STDOUT_FILENO) == 1 }
-}
-
-#[cfg(unix)]
-pub(crate) fn run_update(yes: bool) -> io::Result<()> {
-    let daemon_up = crate::client::alive();
-    #[cfg(target_os = "linux")]
-    // SAFETY: `geteuid` has no preconditions.
-    if !daemon_up && unsafe { libc::geteuid() } != 0 {
-        return Err(io::Error::other(
-            "Kiri isn't running. Start it first (`sudo systemctl start kiri`), or run `sudo kiri builder update`",
-        ));
-    }
-    let (current, latest, update_available, _) = check_info()?;
-    if !update_available
-        && let Some(cur) = current.as_deref()
-    {
-        println!("Forge (kiri-forge) {cur} is already up to date");
-        return Ok(());
-    }
-    if !yes {
-        if !is_tty() {
-            return Err(io::Error::other(format!(
-                "Forge (kiri-forge) {latest} is available; pass `--yes` to install without a prompt"
-            )));
-        }
-        let prompt = match current.as_deref() {
-            Some(cur) => format!("Update Forge (kiri-forge) from {cur} to {latest}? [Y/n] "),
-            None => format!("Download and install Forge (kiri-forge) {latest}? [Y/n] "),
-        };
-        print!("{prompt}");
-        io::stdout().flush()?;
-        let mut answer = String::new();
-        io::stdin().read_line(&mut answer)?;
-        let a = answer.trim();
-        if !a.is_empty() && !a.eq_ignore_ascii_case("y") && !a.eq_ignore_ascii_case("yes") {
-            println!("Cancelled.");
-            return Ok(());
-        }
-    }
-    if daemon_up {
-        let r = crate::client::request("POST", "/kiri/builder/update", None)?;
-        if !r.ok() {
-            return Err(io::Error::other(format!("could not update kiri-forge: {}", r.error())));
-        }
-        let v = r.json();
-        let ver = v["updated_to"]
-            .as_str()
-            .or_else(|| v["forge"]["version"].as_str())
-            .unwrap_or(&latest);
-        println!("Updated Forge (kiri-forge) to {ver}");
-    } else {
-        let bin = crate::forge_mgr::install_latest()?;
-        println!("Installed Forge (kiri-forge) {} ({})", bin.version, bin.path.display());
-    }
-    Ok(())
-}
-
-#[cfg(unix)]
 fn set_line(b: Builder) -> &'static str {
     match b {
         Builder::Forge => "Set: kiri build uses Forge, Kiri's own build engine, from now on. A build it can't do yet goes to BuildKit.",
@@ -762,14 +628,9 @@ pub(crate) fn forge_status_lines(report: &Value) -> Vec<String> {
                 };
                 format!("Forge: kiri-forge {ver} ({state})")
             }
-            None => "Forge: not installed (run `kiri builder update` to download kiri-forge)".to_owned(),
+            None => "Forge: no local kiri-forge executable found (set KIRI_FORGE_BIN to its path)".to_owned(),
         };
         out.push(line);
-        if let Some(newer) = forge["update"]["version"].as_str() {
-            out.push(format!(
-                "Update available: kiri-forge {newer} — run `kiri builder update` to install"
-            ));
-        }
     }
     out
 }
@@ -842,14 +703,14 @@ mod tests {
         assert_eq!(p(&["use", "buildkit"]), Some(Cmd::Use(Builder::Buildkit)));
         assert_eq!(p(&["check"]), Some(Cmd::Check));
         assert_eq!(p(&["update", "--check"]), Some(Cmd::Check));
-        assert_eq!(p(&["update"]), Some(Cmd::Update { yes: false }));
-        assert_eq!(p(&["update", "-y"]), Some(Cmd::Update { yes: true }));
-        assert_eq!(p(&["update", "--yes"]), Some(Cmd::Update { yes: true }));
+        assert_eq!(p(&["update"]), Some(Cmd::Check));
+        assert_eq!(p(&["update", "-y"]), Some(Cmd::Check));
+        assert_eq!(p(&["update", "--yes"]), Some(Cmd::Check));
         assert_eq!(p(&["--help"]), Some(Cmd::Help));
         assert_eq!(p(&["-h"]), Some(Cmd::Help));
         assert_eq!(p(&["use", "--help"]), Some(Cmd::Help));
-        assert_eq!(p(&["check", "--help"]), Some(Cmd::Help));
-        assert_eq!(p(&["update", "--help"]), Some(Cmd::Help));
+        assert_eq!(p(&["check", "--help"]), Some(Cmd::Check));
+        assert_eq!(p(&["update", "--help"]), Some(Cmd::Check));
         assert_eq!(p(&["use"]), Some(Cmd::Usage));
         // docker's own `docker builder ...`, unchanged
         assert_eq!(p(&["prune", "-af"]), None);
@@ -876,8 +737,6 @@ mod tests {
         for w in [
             "use forge",
             "use buildkit",
-            "check",
-            "update [-y|--yes]",
             "--builder forge|buildkit",
             "Forge, Kiri's own build engine",
             "KIRI_NATIVE_BUILD",
@@ -1032,15 +891,13 @@ mod tests {
             "forge": {
                 "installed": true,
                 "version": "0.1.1",
-                "worker_running": true,
-                "update": {"version": "0.1.2", "notes": ""}
+                "worker_running": true
             }
         });
         let l = status_lines(&on, None, true);
         assert!(l[0].starts_with("kiri build uses Forge, Kiri's own build engine."), "{l:?}");
         assert_eq!(l[1], "Forge: kiri-forge 0.1.1 (worker running)");
-        assert_eq!(l[2], "Update available: kiri-forge 0.1.2 — run `kiri builder update` to install");
-        assert_eq!(l[3], "BuildKit: running, never stops when idle");
+        assert_eq!(l[2], "BuildKit: running, never stops when idle");
         assert!(status_lines(&json!({}), None, true)[0].starts_with("kiri build uses Forge"), "missing native key defaults to Forge");
         assert_eq!(status_lines(&json!({"state": "exited", "idle_secs": 86400}), None, true)[1], "BuildKit: stopped, stops after 24 h idle");
         let l = status_lines(&json!({"native": false, "native_env": "0"}), Some("1"), true);

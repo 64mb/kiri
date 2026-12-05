@@ -43,7 +43,7 @@ fn save_enabled_distros(distros: &[String]) -> io::Result<()> {
 fn user_distros() -> Vec<String> {
     let mut cmd = crate::win::tool("wsl.exe");
     std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000);
-    let Ok(out) = crate::update::output_within(cmd.args(["-l", "-q"]), std::time::Duration::from_secs(15)) else {
+    let Ok(out) = crate::wslengine::output_within(cmd.args(["-l", "-q"]), std::time::Duration::from_secs(15)) else {
         return Vec::new();
     };
     if !out.status.success() {
@@ -58,13 +58,13 @@ fn user_distros() -> Vec<String> {
 const ENGINE_WSL_LIMIT: std::time::Duration = std::time::Duration::from_secs(180);
 
 fn run_distro_script(distro: &str, script: &str) -> io::Result<String> {
-    run_distro_script_within(distro, script, crate::update::WSL_LIMIT)
+    run_distro_script_within(distro, script, crate::wslengine::WSL_LIMIT)
 }
 
 fn run_distro_script_within(distro: &str, script: &str, limit: std::time::Duration) -> io::Result<String> {
     let mut cmd = crate::win::tool("wsl.exe");
     std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000);
-    let out = crate::update::output_within(
+    let out = crate::wslengine::output_within(
         cmd.args(crate::wslsync::wsl_sh(distro, script)),
         limit,
     )?;

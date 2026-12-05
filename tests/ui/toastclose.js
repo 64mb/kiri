@@ -1,4 +1,4 @@
-// Every toast has a small close at its top right, the "Couldn't share" one too.
+// Every toast has a small close at its top right.
 const R = [];
 const t = (name, fn) => { try { fn(); R.push("PASS " + name); } catch (e) { R.push("FAIL " + name + ": " + e.message); } };
 t("a notice closes from its corner", () => {
@@ -9,14 +9,5 @@ t("a notice closes from its corner", () => {
   if (r.right - b.right > 10 || b.top - r.top > 10) throw new Error(`close at ${b.left - r.left},${b.top - r.top}`);
   x.click();
   if (!el.classList.contains("leaving") && el.isConnected) throw new Error("still there");
-});
-t("Couldn't share closes without opening Share", () => {
-  sh.cap = { id: 7, source: "web", limit: 2 };
-  shCapToast();
-  const el = document.querySelector("#toasts .toast.cap");
-  if (!el?.querySelector(".tclose")) throw new Error("no close");
-  const view = ui.view;
-  el.querySelector(".tclose").click();
-  if (el.isConnected || ui.view !== view) throw new Error("not closed, or it navigated");
 });
 report(R);

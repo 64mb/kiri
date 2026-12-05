@@ -1,5 +1,5 @@
 //! The docker CLI, Compose and buildx versions Kiri ships (bundled in
-//! Kiri.app, downloaded by Kiri Lite), each with the SHA-256 it must match.
+//! the full app), each with the SHA-256 it must match
 //! Shared with xtask, so both always agree.
 
 #![allow(dead_code)]
@@ -7,23 +7,6 @@
 pub const DOCKER_CLI: (&str, &str) = ("29.9.2", "ea8a2ce5ac31f9f5f3fb711a7a485e1e46cc7a69798a629a70306f6e6af25b7a");
 pub const COMPOSE: (&str, &str) = ("v5.8.0", "008b8fcf6c6d60340f5796626a0f0d51c042085793a9b1653343011727140b71");
 pub const BUILDX: (&str, &str) = ("v0.38.1", "6f20ba2437865311ef99015bf5d1039c3c8e4d2177c1c64aa41b134b5ecd3012");
-
-/// Grype, Anchore's image scanner (Builds → Security): the Apple Silicon
-/// tarball from GitHub, `grype` inside. Downloaded on the first scan.
-pub const GRYPE: (&str, &str) = ("0.120.1", "cf97957fa467d25575ec2cc3228289f391ea51cf88b9cffc5f83dc03d4cbc732");
-
-pub fn grype_url(v: &str) -> String {
-    format!("https://github.com/anchore/grype/releases/download/v{v}/grype_{v}_darwin_arm64.tar.gz")
-}
-
-/// The same Grype for Linux, x86-64 and arm64: the engine scans in WSL for
-/// Windows' window, where Kiri's store is.
-pub const LINUX_GRYPE: (&str, &str) = ("0.120.1", "0a9ee97ef5ae2ee953b0a80098105052e846cdbe319a57d808b519c33cd1343d");
-pub const LINUX_ARM64_GRYPE: (&str, &str) = ("0.120.1", "29f47391dc283aa79fcc38e65224cd61f64dec0ecfd0db7074128ebf8ff23514");
-
-pub fn linux_grype_url(v: &str, arch: &str) -> String {
-    format!("https://github.com/anchore/grype/releases/download/v{v}/grype_{v}_linux_{arch}.tar.gz")
-}
 
 /// The static docker CLI for Apple Silicon; the binary is `docker/docker` inside.
 pub fn docker_url(v: &str) -> String {
@@ -48,7 +31,6 @@ pub fn buildx_url(v: &str) -> String {
 pub const X86_DOCKER_CLI: (&str, &str) = ("29.9.2", "089c3f618df88bdef4f1257d9d604499136a1ec5168b67d194c260acad2b522f");
 pub const X86_COMPOSE: (&str, &str) = ("v5.8.0", "5c41cd573c549dc66abb03c5b29d6d4dfaae206b2e79848d1c32482bb2a3b416");
 pub const X86_BUILDX: (&str, &str) = ("v0.38.1", "76e7a809cc98d34a4c1b7db23feac673def5b8dcdddd9e713ef26598689aa796");
-pub const X86_GRYPE: (&str, &str) = ("0.120.1", "5313004ccbc524c8757521dc3913f1edf4309f56bef06a2fb2d0c0eeade7cc62");
 
 /// Which Mac a download is for: Apple Silicon or Intel.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -69,13 +51,6 @@ impl MacArch {
         }
     }
 
-    pub const fn grype(self) -> (&'static str, &'static str) {
-        match self {
-            MacArch::Arm64 => GRYPE,
-            MacArch::X86_64 => X86_GRYPE,
-        }
-    }
-
     /// Compose's name for the architecture (`aarch64`, `x86_64`), which is
     /// also download.docker.com's.
     pub fn compose_arch(self) -> &'static str {
@@ -85,7 +60,7 @@ impl MacArch {
         }
     }
 
-    /// Go's name (`arm64`, `amd64`): buildx's and Grype's.
+    /// Go's name (`arm64`, `amd64`): buildx's.
     pub fn go_arch(self) -> &'static str {
         match self {
             MacArch::Arm64 => "arm64",
@@ -109,26 +84,6 @@ impl MacArch {
     pub fn buildx_url(self, v: &str) -> String {
         format!("https://github.com/docker/buildx/releases/download/{v}/{}", self.buildx_name(v))
     }
-
-    pub fn grype_url(self, v: &str) -> String {
-        format!("https://github.com/anchore/grype/releases/download/v{v}/grype_{v}_darwin_{}.tar.gz", self.go_arch())
-    }
-}
-
-/// Kiri Forge standalone build engine (`kiri-forge`), bundled in Kiri.app
-/// and Kiri for Windows (WSL2). Verified against its pinned SHA-256 before unpacking.
-pub const FORGE_VERSION: &str = "0.1.1";
-pub const FORGE_DARWIN_ARM64: (&str, &str) = (FORGE_VERSION, "4adf4d9d83c18d215920472f382714bd8b70d7d98c65431609eb92343ce8f89d");
-pub const FORGE_DARWIN_X86_64: (&str, &str) = (FORGE_VERSION, "a86c30b349ca3e3be6fed2bcbf4f95a0cc464cf5372b0772a74e4b9858a85925");
-pub const FORGE_LINUX_AARCH64: (&str, &str) = (FORGE_VERSION, "93c9314e678a431f8c911bfcdd9fd6ad143089292e3d2357b6136debb472bfa9");
-pub const FORGE_LINUX_X86_64: (&str, &str) = (FORGE_VERSION, "b8da0457c4dc5a3d794327e71e8974d0600aa0e225f66ed68c28dc590dbf7ae7");
-
-pub fn forge_archive_name(version: &str, pair: &str) -> String {
-    format!("kiri-forge-{version}-{pair}.tar.gz")
-}
-
-pub fn forge_url(version: &str, pair: &str) -> String {
-    format!("https://download.runkiri.com/forge/{version}/{}", forge_archive_name(version, pair))
 }
 
 /// The same versions for Linux x86-64, bundled in the `kiri` .deb and .rpm

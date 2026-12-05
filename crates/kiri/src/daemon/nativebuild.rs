@@ -427,41 +427,10 @@ fn remove_tree_on(dir: &Path, dev: u64) -> io::Result<()> {
 
 fn connect_or_auto_install(state: &Path, client_asked: Option<bool>) -> Result<UnixStream, Result<Value, Error>> {
     match forge_mgr::connect_worker(state) {
-        Ok(s) => Ok(s),
+        Ok(sock) => Ok(sock),
         Err(ConnectError::NotInstalled) => {
-            if forge_mgr::auto_install_enabled()
-                && std::env::var_os("KIRI_FORGE_BIN").is_none_or(|v| v.is_empty())
-            {
-                match forge_mgr::ensure_installed() {
-                    Ok(bin) => {
-                        crate::diag::info!(
-                            "auto-installed kiri-forge",
-                            version = bin.version,
-                            path = bin.path.display()
-                        );
-                        return match forge_mgr::connect_worker(state) {
-                            Ok(s) => Ok(s),
-                            Err(ConnectError::NotInstalled) => {
-                                Err(Ok(json!({"fallback": "kiri-forge is not installed"})))
-                            }
-                            Err(ConnectError::Io(e)) => Err(Err(Error::Io(e))),
-                        };
-                    }
-                    Err(e) => {
-                        crate::diag::warn!("kiri-forge auto-install failed", error = e);
-                        let reason = if client_asked == Some(true) {
-                            format!(
-                                "kiri-forge is not installed and automatic download failed ({e}; run `kiri builder update`)"
-                            )
-                        } else {
-                            format!("kiri-forge is not installed ({e})")
-                        };
-                        return Err(Ok(json!({"fallback": reason})));
-                    }
-                }
-            }
             let reason = if client_asked == Some(true) {
-                "kiri-forge is not installed (run `kiri builder update` to download it)"
+                "kiri-forge is not installed locally; install it with your package manager or set KIRI_FORGE_BIN to its path"
             } else {
                 "kiri-forge is not installed"
             };
@@ -2053,10 +2022,9 @@ mod tests {
     }
 
     #[test]
-    fn not_installed_respects_no_auto_install_and_returns_fallback() {
+    fn missing_local_forge_returns_fallback() {
         let _env_guard = crate::forge_mgr::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let prev_bin = std::env::var_os("KIRI_FORGE_BIN");
-        let prev_no = std::env::var_os("KIRI_FORGE_NO_AUTO_INSTALL");
         let base = std::env::temp_dir().join(format!(
             "kiri-no-autoinstall-{}",
             super::super::engine::random_hex(6)
@@ -2065,23 +2033,18 @@ mod tests {
         // SAFETY: serialized under TEST_ENV_LOCK.
         unsafe {
             std::env::set_var("KIRI_FORGE_BIN", base.join("missing-kiri-forge"));
-            std::env::set_var("KIRI_FORGE_NO_AUTO_INSTALL", "1");
         }
         let Err(Ok(v)) = connect_or_auto_install(&base, Some(true)) else {
-            panic!("expected fallback JSON when kiri-forge is missing and auto-install disabled");
+            panic!("expected fallback JSON when kiri-forge is not installed");
         };
         assert_eq!(
             v["fallback"].as_str(),
-            Some("kiri-forge is not installed (run `kiri builder update` to download it)")
+            Some("kiri-forge is not installed locally; install it with your package manager or set KIRI_FORGE_BIN to its path")
         );
         unsafe {
             match prev_bin {
                 Some(v) => std::env::set_var("KIRI_FORGE_BIN", v),
                 None => std::env::remove_var("KIRI_FORGE_BIN"),
-            }
-            match prev_no {
-                Some(v) => std::env::set_var("KIRI_FORGE_NO_AUTO_INSTALL", v),
-                None => std::env::remove_var("KIRI_FORGE_NO_AUTO_INSTALL"),
             }
         }
         let _ = std::fs::remove_dir_all(&base);

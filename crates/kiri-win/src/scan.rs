@@ -2,50 +2,15 @@
 //! (`image_layers`) and scan.rs are on the Mac. Kiri's store is inside WSL,
 //! so the engine there reads the layers and runs Grype, keeping the scans
 //! beside the store (`/kiri/images/…`, crates/kiri/src/daemon/api.rs); this
-//! asks it, saves an SBOM to Downloads and opens advisory pages.
+//! asks it, saves an SBOM to Downloads.
 
-use std::collections::{HashSet, VecDeque};
 use std::io;
 use std::path::PathBuf;
-use std::sync::Mutex;
 
 use serde_json::Value;
 
 use crate::client::{self, Response};
 use crate::engine::path_escape;
-
-/// Maximum remembered advisory URLs across image scans; oldest URLs are evicted.
-const MAX_LINKS: usize = 4096;
-
-#[derive(Default)]
-struct LinkSet {
-    order: VecDeque<String>,
-    set: HashSet<String>,
-}
-
-impl LinkSet {
-    fn insert(&mut self, url: String) {
-        if self.set.contains(&url) {
-            return;
-        }
-        while self.set.len() >= MAX_LINKS {
-            if let Some(oldest) = self.order.pop_front() {
-                self.set.remove(&oldest);
-            } else {
-                break;
-            }
-        }
-        self.set.insert(url.clone());
-        self.order.push_back(url);
-    }
-
-    fn contains(&self, url: &str) -> bool {
-        self.set.contains(url)
-    }
-}
-
-/// Advisory pages from the scans shown so far: the only addresses `open_advisory` opens.
-static LINKS: Mutex<Option<LinkSet>> = Mutex::new(None);
 
 /// What a 404 means here: the engine in WSL predates these requests.
 fn failed(r: &Response) -> io::Error {
@@ -60,17 +25,6 @@ fn get(what: &str, name: &str, at: Option<u64>) -> io::Result<Response> {
         return Err(failed(&r));
     }
     Ok(r)
-}
-
-/// Keeps the advisory pages a scan lists, for `open_advisory`.
-fn remember(scan: &Value) {
-    let mut links = LINKS.lock().unwrap_or_else(|e| e.into_inner());
-    let links = links.get_or_insert_with(LinkSet::default);
-    for v in scan["vulns"].as_array().into_iter().flatten() {
-        if let Some(u) = v["url"].as_str().filter(|u| u.starts_with("https://")) {
-            links.insert(u.to_owned());
-        }
-    }
 }
 
 /// The image's layers and config: {name, images, materials}.
@@ -95,9 +49,7 @@ pub fn scan(name: &str, progress: &mut dyn FnMut(&str, u8)) -> io::Result<Value>
     if status == 404 {
         return Err(failed(&Response { status, body: Vec::new() }));
     }
-    let res = end.unwrap_or_else(|| Err(io::Error::other("the scan stopped before it finished")))?;
-    remember(&res);
-    Ok(res)
+    end.unwrap_or_else(|| Err(io::Error::other("the scan stopped before it finished")))
 }
 
 /// The image's scans for the history list: {id, scans}.
@@ -111,7 +63,6 @@ pub fn open(name: &str, at: Option<u64>) -> io::Result<Option<Value>> {
     if v.is_null() {
         return Ok(None);
     }
-    remember(&v);
     Ok(Some(v))
 }
 
@@ -134,29 +85,5 @@ pub fn save_sbom(name: &str, at: u64, file: &str) -> io::Result<PathBuf> {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists && n < 1000 => n += 1,
             Err(e) => return Err(e),
         }
-    }
-}
-
-/// Opens an advisory page, only if a scan listed it.
-pub fn open_advisory(url: &str) {
-    if LINKS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|l| l.contains(url)) {
-        crate::app::open_url(url);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn link_set_caps_at_4096_evicting_oldest() {
-        let mut set = LinkSet::default();
-        for i in 0..(MAX_LINKS + 500) {
-            set.insert(format!("https://advisory.example/CVE-2026-{i:05}"));
-            assert!(set.set.len() <= MAX_LINKS);
-        }
-        assert_eq!(set.set.len(), MAX_LINKS);
-        assert!(!set.contains("https://advisory.example/CVE-2026-00000"));
-        assert!(set.contains(&format!("https://advisory.example/CVE-2026-{:05}", MAX_LINKS + 499)));
     }
 }

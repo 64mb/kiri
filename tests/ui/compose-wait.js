@@ -8,7 +8,7 @@ const t = (name, fn) => { try { fn(); R.push("PASS " + name); } catch (e) { R.pu
 const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(m + ": got " + JSON.stringify(a) + " want " + JSON.stringify(b)); };
 const click = (el) => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 const later = (ms) => new Promise((r) => setTimeout(r, ms));
-const spin = (root) => root?.querySelector('[role="status"] .sh-spin');
+const spin = (root) => root?.querySelector('[role="status"] .cmp-spin');
 ui.vm = "running";
 const ctr = { Id: "d1", Names: ["/shop-db-1"], Image: "postgres:16", State: "running", Status: "Up 1 hour", Created: 1, Ports: [], Labels: { "com.docker.compose.project": "shop", "com.docker.compose.service": "db" } };
 kiri.on({ type: "lists", containers: [ctr], images: [], volumes: [], networks: [] });
@@ -74,7 +74,7 @@ const hw = () => $("cmp-hwait");
   t("the logs' answer takes it away", () => eq(!!spin($("cmp-tab")), false, $("cmp-tab").innerHTML));
   t("reduced motion: the spinner slows, as Kiri's other spinners do", () => {
     const rules = [...document.styleSheets].flatMap((s) => [...s.cssRules]).filter((r) => r.media?.mediaText?.includes("reduce")).map((r) => r.cssText).join(" ");
-    eq(/\.sh-spin\s*\{[^}]*animation-duration/.test(rules), true, "a reduced-motion rule for .sh-spin");
+    eq(/\.cmp-spin\s*\{[^}]*animation-duration/.test(rules), true, "a reduced-motion rule for .cmp-spin");
   });
   report(R);
 })();

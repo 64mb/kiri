@@ -27,14 +27,12 @@ const SCRIPT: &str = r#"export HOME=/var/lib/kiri-daemon; [ "$1" != domains ] &&
 /// Generates the engine's diagnostics report inside WSL into a temporary file
 /// and streams the report text back to `kiri.exe` on Windows so `kiri.exe` can
 /// write the output file directly on the Windows filesystem.
-const REPORT_SCRIPT: &str = r#"export HOME=/var/lib/kiri-daemon; [ -x /usr/local/bin/kiri-start ] && /usr/local/bin/kiri-start >/dev/null 2>&1; tmp="$(mktemp /tmp/kiri-report.XXXXXX 2>/dev/null || mktemp /run/kiri-report.XXXXXX)" || exit $?; trap 'rm -f "$tmp"' EXIT; if [ "$1" = "--send" ]; then /usr/local/bin/kiri diag report --out "$tmp" --send | grep -v '^saved the report to ' >&2 || exit $?; else /usr/local/bin/kiri diag report --out "$tmp" >/dev/null || exit $?; fi; cat "$tmp""#;
+const REPORT_SCRIPT: &str = r#"export HOME=/var/lib/kiri-daemon; [ -x /usr/local/bin/kiri-start ] && /usr/local/bin/kiri-start >/dev/null 2>&1; tmp="$(mktemp /tmp/kiri-report.XXXXXX 2>/dev/null || mktemp /run/kiri-report.XXXXXX)" || exit $?; trap 'rm -f "$tmp"' EXIT; /usr/local/bin/kiri diag report --out "$tmp" >/dev/null || exit $?; cat "$tmp""#;
 
-/// Parses `kiri diag report` arguments (`[--out PATH | -o PATH | --out=PATH] [--send]`).
-/// Returns `None` if unrecognized flags are present so WSL's `kiri diag report`
-/// prints usage and exits with its error code.
-pub fn parse_diag_report_args(args: &[String]) -> Option<(Option<PathBuf>, bool)> {
+/// parses [--out PATH], [-o PATH] and [--out=PATH] for [kiri diag report]
+/// returns [None] for missing output paths or unrecognized flags
+fn parse_diag_report_args(args: &[String]) -> Option<Option<PathBuf>> {
     let mut out = None;
-    let mut send_it = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -52,11 +50,10 @@ pub fn parse_diag_report_args(args: &[String]) -> Option<(Option<PathBuf>, bool)
                 }
                 out = Some(PathBuf::from(p));
             }
-            "--send" => send_it = true,
             _ => return None,
         }
     }
-    Some((out, send_it))
+    Some(out)
 }
 
 #[cfg(windows)]
@@ -175,10 +172,8 @@ fn windows_ui_log_section() -> String {
     format!("\n==== Windows UI log (%LOCALAPPDATA%\\Kiri\\kiri-win.log) ====\n{redacted}\n")
 }
 
-fn diag_report(rest: &[String]) -> io::Result<bool> {
-    let Some((chosen_out, send_it)) = parse_diag_report_args(rest) else {
-        return Ok(false);
-    };
+fn diag_report(rest: &[String]) -> io::Result<()> {
+    let chosen_out = parse_diag_report_args(rest).ok_or_else(|| io::Error::other("usage: kiri diag report [--out PATH]"))?;
     let out_path = match chosen_out {
         Some(p) => p,
         None => default_windows_report_out()?,
@@ -187,9 +182,6 @@ fn diag_report(rest: &[String]) -> io::Result<bool> {
     let system = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
     let mut cmd = Command::new(system.join("System32").join("wsl.exe"));
     cmd.args(["-d", &distro, "-u", "root", "-e", "sh", "-c", REPORT_SCRIPT, "kiri"]);
-    if send_it {
-        cmd.arg("--send");
-    }
     let output = cmd
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
@@ -209,7 +201,7 @@ fn diag_report(rest: &[String]) -> io::Result<bool> {
     }
     std::fs::write(&out_path, text.as_bytes())?;
     println!("saved the report to {}", redact_windows_home(&out_path.display().to_string()));
-    Ok(true)
+    Ok(())
 }
 
 /// Normalizes `kiri k8s set` arguments before passing them through `wsl.exe`,
@@ -885,7 +877,7 @@ pub(crate) fn help_for(args: &[String]) -> Option<&'static str> {
             "usage: kiri machine create NAME [--distro ubuntu|debian|alpine|fedora|arch|rocky|opensuse | --image IMAGE] [--systemd]\n       kiri machine list [--json] | shell NAME [-- CMD...] | start | stop | restart | delete NAME",
         ),
         "diag" => Some(
-            "usage: kiri diag logs [-f] [--ui|--engine|--cli] [--errors] [--op ID] [-n N]\n       kiri diag report [--out PATH] [--send]",
+            "usage: kiri diag logs [-f] [--ui|--engine|--cli] [--errors] [--op ID] [-n N]\n       kiri diag report [--out PATH]",
         ),
         "usb" => Some(
             "usage: kiri usb [list [--json]] | attach DEVICE | detach DEVICE\n    DEVICE is a location (0x02114000), vendor:product (1532:00d7) or part of the name",
@@ -1395,9 +1387,8 @@ pub fn run(args: &[String]) -> io::Result<()> {
     if let [d, verb, rest @ ..] = args
         && d == "diag"
         && verb == "report"
-        && diag_report(rest)?
     {
-        return Ok(());
+        return diag_report(rest);
     }
     if args.len() == 1 && args[0] == "start" {
         #[cfg(windows)]
@@ -1646,23 +1637,24 @@ mod tests {
     }
 
     #[test]
-    fn parses_windows_diag_report_out_and_send_flags() {
+    fn parses_windows_diag_report_out_flags() {
         let s = |list: &[&str]| list.iter().map(|x| (*x).to_owned()).collect::<Vec<String>>();
-        assert_eq!(parse_diag_report_args(&s(&[])), Some((None, false)));
+        assert_eq!(parse_diag_report_args(&s(&[])), Some(None));
         assert_eq!(
             parse_diag_report_args(&s(&["--out", r"C:\Temp\kiri-test-report.txt"])),
-            Some((Some(PathBuf::from(r"C:\Temp\kiri-test-report.txt")), false))
+            Some(Some(PathBuf::from(r"C:\Temp\kiri-test-report.txt")))
         );
         assert_eq!(
-            parse_diag_report_args(&s(&["-o", r"C:\Temp\report.txt", "--send"])),
-            Some((Some(PathBuf::from(r"C:\Temp\report.txt")), true))
+            parse_diag_report_args(&s(&["-o", r"C:\Temp\report.txt"])),
+            Some(Some(PathBuf::from(r"C:\Temp\report.txt")))
         );
         assert_eq!(
             parse_diag_report_args(&s(&[r"--out=C:\Temp\eq-report.txt"])),
-            Some((Some(PathBuf::from(r"C:\Temp\eq-report.txt")), false))
+            Some(Some(PathBuf::from(r"C:\Temp\eq-report.txt")))
         );
         assert_eq!(parse_diag_report_args(&s(&["--out"])), None);
         assert_eq!(parse_diag_report_args(&s(&["--unknown"])), None);
+        assert_eq!(parse_diag_report_args(&s(&["--send"])), None);
     }
 
     #[test]

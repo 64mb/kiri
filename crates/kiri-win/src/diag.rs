@@ -2,7 +2,7 @@
 //! (%LOCALAPPDATA%\Kiri\kiri-win.log) and the engine's (/var/log/kiri.log in
 //! WSL), as the lines the page shows from ~/.kiri/logs on the Mac
 //! (crates/kiri/src/diag/report.rs `page_lines`); a report saved to the
-//! Desktop or sent to Kiri Cloud, and the logs folder in Explorer. A panic
+//! Desktop, and the logs folder in Explorer. A panic
 //! is a line in the window's log: there are no crash files on Windows.
 
 use std::io::{self, Read, Seek, SeekFrom};
@@ -20,8 +20,6 @@ use crate::daemon::time;
 
 /// How much of each log is read from its end, as on the Mac.
 const TAIL_BYTES: u64 = 512 << 10;
-/// Kiri Cloud takes reports up to 1 MB.
-const MAX_BODY: usize = 1 << 20;
 
 fn kiri_dir() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Kiri"))
@@ -270,69 +268,6 @@ fn save_report(text: &str) -> io::Result<PathBuf> {
     save_report_in(&report_dir(), text)
 }
 
-/// This install's random id, made once, as the Mac's ~/.kiri/install_id.
-fn install_id() -> String {
-    let Some(dir) = kiri_dir() else { return String::new() };
-    let path = dir.join("install_id");
-    if let Ok(id) = std::fs::read_to_string(&path)
-        && id.trim().len() == 32
-        && id.trim().bytes().all(|b| b.is_ascii_hexdigit())
-    {
-        return id.trim().to_owned();
-    }
-    use std::hash::{BuildHasher, Hasher};
-    let half = || {
-        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-        h.write_u128(SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
-        h.write_u32(std::process::id());
-        h.finish()
-    };
-    let id = format!("{:016x}{:016x}", half(), half());
-    let _ = std::fs::create_dir_all(&dir);
-    let _ = std::fs::write(&path, &id);
-    id
-}
-
-fn send_report(text: &str) -> io::Result<String> {
-    let mut text = text.to_owned();
-    let body = loop {
-        let v = json!({
-            "kind": "report",
-            "part": "ui",
-            "app_version": env!("CARGO_PKG_VERSION"),
-            "flavor": if crate::flavor::dev() { "kiri-dev" } else { "kiri" },
-            "os": windows_version(),
-            "arch": std::env::consts::ARCH,
-            "install_id": install_id(),
-            "created_at": time::rfc3339(SystemTime::now()),
-            "text": text,
-        });
-        let size = v.to_string().len();
-        if size <= MAX_BODY {
-            break v;
-        }
-        // The oldest lines go first.
-        const MARK: &str = "[… cut to fit 1 MB]\n";
-        let mut cut = (size - MAX_BODY + MARK.len() + 64).min(text.len());
-        while !text.is_char_boundary(cut) {
-            cut += 1;
-        }
-        text = format!("{MARK}{}", &text[cut..]);
-    };
-    // A report the person sends: signed in, so it can be answered.
-    let (status, v) = crate::share::post_report(&body, true)?;
-    let why = v["error"].as_str().map(|e| format!(": {e}")).unwrap_or_default();
-    match status {
-        200 | 201 => v["id"]
-            .as_str()
-            .filter(|id| !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
-            .map(str::to_owned)
-            .ok_or_else(|| io::Error::other("Kiri Cloud took the report but sent back no id")),
-        429 => Err(io::Error::other(format!("Kiri Cloud is taking no more reports for now (429){why}; try again later"))),
-        _ => Err(io::Error::other(format!("Kiri Cloud answered {status}{why}"))),
-    }
-}
-
 /// The page's diagnostics commands; false if `cmd` isn't one.
 pub fn handle(cmd: &str, name: String, id: String, value: &Value) -> bool {
     match cmd {
@@ -353,24 +288,7 @@ pub fn handle(cmd: &str, name: String, id: String, value: &Value) -> bool {
                 .to_string());
             });
         }
-        "diagsend" => {
-            let containers = value["containers"] == true;
-            crate::win::spawn_logged("kiri-diag-send", move || {
-                emit(match send_report(&report_text(containers)) {
-                    Ok(id) => {
-                        crate::serve::log(&format!("report sent id={id}"));
-                        json!({"type": "diagsend", "id": id})
-                    }
-                    Err(e) => {
-                        crate::serve::log(&format!("report not sent: {e}"));
-                        json!({"type": "diagsend", "error": e.to_string()})
-                    }
-                }
-                .to_string());
-            });
-        }
         "diagcrashes" => emit(json!({"type": "diagcrashes", "crashes": []}).to_string()),
-        "diagsendcrash" => emit(json!({"type": "diagsendcrash", "name": name, "error": "Windows keeps no crash files: send a report instead"}).to_string()),
         "diagfolder" => {
             if let Some(dir) = kiri_dir() {
                 let mut cmd = crate::win::tool("explorer.exe");
