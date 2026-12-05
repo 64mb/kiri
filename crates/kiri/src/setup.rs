@@ -1261,12 +1261,13 @@ fn clean_kiri_plugin_dirs_in_config(config_path: &Path, our_plugins: Option<&Pat
 /// links bundled plugins only in slots the Docker CLI cannot already fill
 fn setup_missing_plugins(docker: &Path, bundled: &Path) -> io::Result<()> {
     let extra = read_json(&docker.join("config.json"))?;
-    let system = system_plugin_dirs(std::env::var_os("HOMEBREW_PREFIX").as_deref());
     let user_plugins = docker.join("cli-plugins");
     for name in CLI_PLUGINS {
         let src = bundled.join(name);
+        // the bundled Docker CLI searches its standard [usr] directories and configured extras
+        let system = SYSTEM_PLUGIN_DIRS.iter().copied().filter(|dir| dir.starts_with("/usr/"));
         let already_available = extra["cliPluginsExtraDirs"].as_array().into_iter().flatten().filter_map(Value::as_str)
-            .map(Path::new).chain(system.iter().map(PathBuf::as_path)).any(|dir| dir.join(name).is_file());
+            .chain(system).map(Path::new).any(|dir| dir.join(name).is_file());
         if !src.is_file() || already_available {
             continue;
         }
