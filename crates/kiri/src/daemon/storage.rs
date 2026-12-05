@@ -382,9 +382,7 @@ static MOVE: Mutex<Moving> = Mutex::new(Moving { to: None, phase: "", done: 0, t
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static USED_CACHE: Mutex<Option<(PathBuf, Instant, u64)>> = Mutex::new(None);
 #[cfg(target_os = "macos")]
-static LAST_IN_USE: Mutex<Option<u64>> = Mutex::new(None);
-#[cfg(target_os = "macos")]
-static LAST_CAPACITY: Mutex<Option<u64>> = Mutex::new(None);
+static LAST_VM_USAGE: Mutex<Option<(u64, u64)>> = Mutex::new(None);
 #[cfg(target_os = "macos")]
 static RECLAIMING: AtomicBool = AtomicBool::new(false);
 
@@ -605,6 +603,33 @@ fn status_with(root: &Path, missing: bool, disk: DiskInfo) -> Value {
     out
 }
 
+/// The data filesystem's used bytes and capacity, without waking the VM.
+pub fn filesystem_usage(engine: &Engine) -> Option<(u64, u64)> {
+    if moving() {
+        return None;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let current = engine.disk_usage_if_awake();
+        let mut last = LAST_VM_USAGE.lock().unwrap_or_else(|e| e.into_inner());
+        if current.is_some() {
+            *last = current;
+        }
+        *last
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let probe = Path::new(AGENT_DATA);
+        let target = if probe.is_dir() { probe } else { engine.store.root() };
+        statvfs_usage(target)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = engine;
+        None
+    }
+}
+
 /// `GET /kiri/storage`.
 pub fn report(engine: &Engine) -> Value {
     let root = engine.store.root();
@@ -612,17 +637,7 @@ pub fn report(engine: &Engine) -> Value {
     let disk = {
         let stats = data_img_stats(root);
         let (disk_host, logical_len) = (stats.map(|(a, _)| a), stats.map(|(_, l)| l));
-        let (raw_in_use, capacity) = match engine.disk_usage_if_awake() {
-            Some((in_use, cap)) => {
-                *LAST_IN_USE.lock().unwrap_or_else(|e| e.into_inner()) = Some(in_use);
-                *LAST_CAPACITY.lock().unwrap_or_else(|e| e.into_inner()) = Some(cap);
-                (Some(in_use), Some(cap))
-            }
-            None => (
-                *LAST_IN_USE.lock().unwrap_or_else(|e| e.into_inner()),
-                *LAST_CAPACITY.lock().unwrap_or_else(|e| e.into_inner()),
-            ),
-        };
+        let (raw_in_use, capacity) = filesystem_usage(engine).map_or((None, None), |(u, c)| (Some(u), Some(c)));
         let recorded = read_disk_overhead(root);
         let (disk_in_use, clamped) = effective_vm_in_use(disk_host, logical_len, raw_in_use, capacity, recorded);
         if let Some(updated) = clamped {
@@ -634,12 +649,7 @@ pub fn report(engine: &Engine) -> Value {
     };
     #[cfg(target_os = "linux")]
     let disk = {
-        let probe = Path::new(AGENT_DATA);
-        let target = if probe.is_dir() { probe } else { root };
-        let (fs_in_use, fs_capacity) = match statvfs_usage(target) {
-            Some((u, c)) => (Some(u), Some(c)),
-            None => (None, None),
-        };
+        let (fs_in_use, fs_capacity) = filesystem_usage(engine).map_or((None, None), |(u, c)| (Some(u), Some(c)));
         DiskInfo { disk_host: None, disk_in_use: None, disk_limit: None, reclaimable: None, fs_in_use, fs_capacity }
     };
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
@@ -670,8 +680,7 @@ pub fn reclaim(engine: &Engine) -> Result<Value, Error> {
     if let Ok(f) = std::fs::File::open(root.join("vm/data.img")) {
         let _ = f.sync_all();
     }
-    *LAST_IN_USE.lock().unwrap_or_else(|e| e.into_inner()) = Some(raw_in_use);
-    *LAST_CAPACITY.lock().unwrap_or_else(|e| e.into_inner()) = Some(capacity);
+    *LAST_VM_USAGE.lock().unwrap_or_else(|e| e.into_inner()) = Some((raw_in_use, capacity));
     let after = data_img_allocated(root).unwrap_or(0);
     let overhead = after.saturating_sub(raw_in_use);
     write_disk_overhead(root, overhead);

@@ -1035,8 +1035,8 @@ td.actions .acts-row > * { flex: none; }
 /* A spinner is the ring alone, never in a button's box. */
 .btn:is(.ic, .more).rolling { pointer-events: none; border-color: transparent; background: none; box-shadow: none; }
 .btn.ic.rolling svg { display: none; }
-.btn.more.rolling { display: inline-flex; align-items: center; justify-content: center; color: transparent; }
-.btn:is(.ic, .more).rolling::after { content: ""; width: 13px; height: 13px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--sun) 25%, transparent); border-top-color: var(--sun-text); animation: spin .9s linear infinite; }
+.btn.more.rolling { font-size: 0em; gap: 0; }
+.btn:is(.ic, .more).rolling::after { content: ""; flex: none; box-sizing: border-box; width: 13px; height: 13px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--sun) 25%, transparent); border-top-color: var(--sun-text); animation: spin .9s linear infinite; }
 /* Open, held in place but unusable: the row keeps its shape and the column doesn't jump. */
 .btn.ghost:disabled { opacity: .22; }
 /* A button for something managed elsewhere: dimmed, and a click goes there. */
@@ -2137,6 +2137,8 @@ tr.usb-more > td { padding: 0; background: var(--panel); }
       <dt data-i18n="CPUs">CPUs</dt><dd id="vm-cpus">—</dd>
       <dt data-i18n="Memory">Memory</dt><dd id="vm-mem">—</dd>
       <div class="meter"><span id="vm-meter"></span></div>
+      <dt data-i18n="Storage">Storage</dt><dd id="vm-disk">—</dd>
+      <div class="meter"><span id="vm-disk-meter"></span></div>
       <dt id="vm-k8s-l" hidden>Kubernetes</dt><dd class="kside" id="vm-k8s" hidden></dd>
     </dl>
     <button class="btn primary full" id="vm-toggle">Start</button>
@@ -8454,6 +8456,7 @@ function diagEvent(e) {
   }
 }
 
+let vmDiskAt = 0, vmDiskPending = false;
 window.kiri = {
   on(e) {
     switch (e.type) {
@@ -8472,7 +8475,20 @@ window.kiri = {
         if ($("vm-mem").title !== memTitle()) $("vm-mem").title = memTitle();
         const meter = `${(ui.mem.used / e.ceiling_mib * 100).toFixed(1)}%`;
         if ($("vm-meter").style.width !== meter) $("vm-meter").style.width = meter;
+        if (!vmDiskPending && Date.now() - vmDiskAt >= 15000) {
+          vmDiskAt = Date.now();
+          vmDiskPending = true;
+          send("vmdisk");
+        }
         break;
+      case "vmdisk": {
+        vmDiskPending = false;
+        const available = Number.isFinite(e.used) && e.used >= 0 && Number.isFinite(e.capacity) && e.capacity > 0;
+        const diskSize = (bytes) => size(bytes).replace(" ", "\u00a0");
+        setText($("vm-disk"), available ? `${diskSize(e.used)} /\u00a0${diskSize(e.capacity)}` : "—");
+        $("vm-disk-meter").style.width = available ? `${Math.min(100, e.used / e.capacity * 100).toFixed(1)}%` : "0";
+        break;
+      }
       case "lists":
         // Links need the routers' ports: ask once the engine answers.
         if ((!ui.rports || ui.rports.error) && Date.now() - ui.rpAt > 5000) { ui.rpAt = Date.now(); send("routerports"); }
