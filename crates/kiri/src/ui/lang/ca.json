@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "S'actualitza al lloc — no cal reiniciar cap contenidor ni Kiri.",
   "Newest first": "Més recents primer",
   "Oldest first": "Més antics primer",
-  "This distro runs the engine.": "Aquesta distribució executa el motor."
+  "This distro runs the engine.": "Aquesta distribució executa el motor.",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} i memòria cau de build {cache}",
+  "Build cache {size}": "Memòria cau de build {size}",
+  "Reclaim {size}": "Recupera {size}"
 }

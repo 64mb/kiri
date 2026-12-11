@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "原地热更新 — 无需重启容器或 Kiri。",
   "Newest first": "最新的在前",
   "Oldest first": "最旧的在前",
-  "This distro runs the engine.": "此发行版运行引擎。"
+  "This distro runs the engine.": "此发行版运行引擎。",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} 和构建缓存 {cache}",
+  "Build cache {size}": "构建缓存 {size}",
+  "Reclaim {size}": "回收 {size}"
 }

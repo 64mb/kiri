@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "ອັບເດດຢູ່ກັບທີ່ — ບໍ່ຈຳເປັນຕ້ອງເລີ່ມຄອນເທນເນີ ຫຼື Kiri ໃໝ່.",
   "Newest first": "ໃໝ່ສຸດກ່ອນ",
   "Oldest first": "ເກົ່າສຸດກ່ອນ",
-  "This distro runs the engine.": "WSL distro ນີ້ແລ່ນເອນຈິນ."
+  "This distro runs the engine.": "WSL distro ນີ້ແລ່ນເອນຈິນ.",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} ແລະ ແຄດການບິວ {cache}",
+  "Build cache {size}": "ແຄດການບິວ {size}",
+  "Reclaim {size}": "ຂໍຄືນ {size}"
 }

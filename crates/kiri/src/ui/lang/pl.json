@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "Aktualizacja w locie — bez restartu kontenerów ani Kiri.",
   "Newest first": "Od najnowszych",
   "Oldest first": "Od najstarszych",
-  "This distro runs the engine.": "Ta dystrybucja uruchamia silnik."
+  "This distro runs the engine.": "Ta dystrybucja uruchamia silnik.",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} i pamięć podręczna buildów {cache}",
+  "Build cache {size}": "Pamięć podręczna buildów {size}",
+  "Reclaim {size}": "Odzyskaj {size}"
 }

@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "Joyida yangilanadi — konteynerlarni yoki Kiri-ni qayta ishga tushirish shart emas.",
   "Newest first": "Eng yangilari avval",
   "Oldest first": "Eng eskilari avval",
-  "This distro runs the engine.": "Ushbu distributiv dvijokni ishga tushiradi."
+  "This distro runs the engine.": "Ushbu distributiv dvijokni ishga tushiradi.",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} va yigʻish keshi {cache}",
+  "Build cache {size}": "Yigʻish keshi {size}",
+  "Reclaim {size}": "{size} qaytarish"
 }

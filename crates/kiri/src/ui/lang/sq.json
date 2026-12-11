@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "Përditësohet në vend — nuk ka nevojë të rinisen kontejnerët apo Kiri.",
   "Newest first": "Më të rejat në krye",
   "Oldest first": "Më të vjetrat në krye",
-  "This distro runs the engine.": "Kjo shpërndarje ekzekuton motorin."
+  "This distro runs the engine.": "Kjo shpërndarje ekzekuton motorin.",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} dhe cache i ndërtimit {cache}",
+  "Build cache {size}": "Cache i ndërtimit {size}",
+  "Reclaim {size}": "Rikupero {size}"
 }

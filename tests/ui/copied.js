@@ -18,20 +18,14 @@ t("a failed operation's toast: Copy", () => {
   bubbled(el.querySelector("[data-tcopy]"), "toast");
   el.remove();
 });
-t("the error's details: Copy, and Copy ID once sent", () => {
-  detailsDialog("Pull failed: no such image", "op-2");
-  bubbled(document.querySelector('#dt [data-dt="copy"]'), "copy");
-  dt.state = "sent"; dt.id = "KR-123"; drawDetails();
+t("the error's details can be copied locally without a hosted report", () => {
+  const error = "Pull failed: no such image";
+  detailsDialog(error, "op-2");
   sent.length = 0;
-  bubbled(document.querySelector('#dt [data-dt="copyid"]'), "copy id");
-  eq(sent.filter((m) => m.type === "copy").map((m) => m.name), ["KR-123"], "copies the id");
+  bubbled(document.querySelector('#dt [data-dt="copy"]'), "copy");
+  eq(sent.map((m) => [m.type, m.name]), [["copy", error]], "copies only the error text");
+  eq(!!document.querySelector('#dt [data-dt="send"], #dt [data-dt="copyid"]'), false, "no hosted report controls");
   document.querySelector("#dt").remove(); dt = null;
-});
-t("a sent report: Copy its ID", () => {
-  reportDialog("send");
-  rp.state = "sent"; rp.id = "KR-456"; drawReport();
-  bubbled(document.querySelector("#rp [data-rpcopy]"), "report id");
-  rp.close();
 });
 t("a copy button on a page: the same bubble", () => {
   $("content").insertAdjacentHTML("beforeend", `<div id="cp-host">${copyBtn("--device /dev/ttyACM0", "docker flag")}</div>`);

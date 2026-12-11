@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "Обновява се на място — не е нужен рестарт на контейнери или Kiri.",
   "Newest first": "Най-новите първи",
   "Oldest first": "Най-старите първи",
-  "This distro runs the engine.": "Тази дистрибуция изпълнява двигателя."
+  "This distro runs the engine.": "Тази дистрибуция изпълнява двигателя.",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} и кеш за изграждане {cache}",
+  "Build cache {size}": "Кеш за изграждане {size}",
+  "Reclaim {size}": "Освободи {size}"
 }

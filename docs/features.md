@@ -1,10 +1,16 @@
 # Features
 
-What Kiri supports today, through the `kiri` Docker context.
+Kiri Offline uses the `kiri-offline` Docker context on macOS. It does not
+use Kiri Cloud accounts, public tunnels, diagnostics uploads, or automatic
+Kiri and Forge updates. Diagnostic reports stay local. Container networking
+and user-requested Docker registry operations still work.
 
 ## Platforms
 
-Apple silicon and Intel Macs (macOS 14+), Windows 10 and 11 (x86-64 and Arm, through WSL 2), and Linux (.deb and .rpm, tested on Ubuntu and Fedora). 
+The fork publishes an Apple silicon archive for macOS 14 or newer. The
+source tree also carries Kiri's Intel macOS, Windows 10/11 (x86-64 and Arm
+through WSL 2), and Linux builds.
+
 ## What works
 
 - **Containers**: `run` (`--rm`, `-d`, `-it`, `-e`, `-u`, `-w`, `--name`,
@@ -51,7 +57,7 @@ Apple silicon and Intel Macs (macOS 14+), Windows 10 and 11 (x86-64 and Arm, thr
   setup. Compose services answer at `<service>.<project>.kiri.local`, and a
   `dev.kiri.domain=api.myapp` label picks a container's own names; HTTPS too
   (`https://<name>.kiri.local`), with Kiri's own certificate authority in
-  `~/.kiri/tls`, whose name constraints allow only `*.kiri.local` and
+  the data directory's `tls` subdirectory, whose name constraints allow only `*.kiri.local` and
   `*.kiri.localhost` (Settings → Domains → HTTPS asks macOS to trust it).
   The routers' ports from the terminal: `kiri domains` shows them,
   `kiri domains set --http 8080 --https 8443` moves them with no restart,
@@ -66,7 +72,8 @@ Apple silicon and Intel Macs (macOS 14+), Windows 10 and 11 (x86-64 and Arm, thr
 - **Images**: `pull` (with `docker login` credentials), `push`, `tag`,
   `save`, `load`, `history`, `search`, `image prune`, `system df`;
   **amd64 images run through Rosetta**, `--platform` honoured
-- **Private registries**: Kiri's own `~/.kiri/daemon.json` takes Docker's
+- **Private registries**: Kiri's own `daemon.json` (in `~/.kiri-offline`
+  on macOS) takes Docker's
   `insecure-registries` (hosts such as `registry.lan:5000`, or networks
   such as `10.0.0.0/8`, reached with a self-signed certificate or plain
   HTTP: HTTPS without checking the certificate first, then HTTP) and
@@ -151,12 +158,14 @@ Apple silicon and Intel Macs (macOS 14+), Windows 10 and 11 (x86-64 and Arm, thr
 - **Memory**: a balloon gives unused memory back while running, and the VM
   sleeps after 60 s idle (the daemon stays at ~15 MB; waking takes ~0.15 s)
 - **The window**: containers, images, volumes and networks, with Compose
-  projects grouped (start, stop, restart or remove a whole project); each
+  projects grouped (start, stop, restart or remove a whole project). The
+  project menu shows a round spinner during removal and keeps its width.
+  The sidebar shows used VM disk space and capacity when available. Each
   container has its own page with details, live logs (find, level filter),
   a command line (and "Open in Terminal" for a full shell) and its files
   (preview, Save to Downloads, Show in Finder); Settings for fonts, text
   size, starting at sign-in, stopping the engine when Kiri quits, the VM's
-  CPUs, memory, swap and disk image size (`~/.kiri/vm.json`, used from the VM's
+  CPUs, memory, swap and disk image size (`~/.kiri-offline/vm.json` on macOS, used from the VM's
   next start; `KIRI_CPUS`, `KIRI_MEMORY_MIB`, `KIRI_SWAP_MIB` and `KIRI_DISK_GB`
   override it; the disk grows online on boot and never shrinks) and local names
 - **Menu bar**: Kiri stays in the menu bar (or the tray on Windows and Linux)
@@ -166,23 +175,30 @@ Apple silicon and Intel Macs (macOS 14+), Windows 10 and 11 (x86-64 and Arm, thr
   Settings → Appearance → Closing the window can
   either keep the window hidden or free its page's memory until opened again
 - **Kubernetes**: `kiri k8s start` — a single-node k3s cluster in one
-  container, ready in ~20 s, as the `kiri` kubectl context
+  container, ready in ~20 s, as the `kiri-offline` kubectl context on macOS
 - **Linux machines**: `kiri machine create dev --distro ubuntu` and
   `kiri machine shell dev` — your user, sudo, and `/Users` at the same path;
   `docker container prune` and `docker system prune` leave a stopped machine
   alone (`kiri machine delete` removes it)
-- **The app**: `cargo xtask app` builds `Kiri.app` with the `docker` CLI,
+- **Import**: `kiri import` brings images, volumes and containers over from
+  OrbStack, Docker Desktop or Colima. For Colima, start a profile using the
+  Docker runtime, then select its local context (`colima` or
+  `colima-PROFILE`) in Settings → Import or pass it to `kiri import`
+- **The app**: `cargo xtask app` builds `Kiri Offline.app` with the `docker` CLI,
   Compose and buildx inside; opening it runs `kiri setup` (docker context,
   LaunchAgent, build builder, and linking Compose and buildx into
   `~/.docker/cli-plugins` only when no plugin of that name is already
   installed, leaving other engines' plugins untouched and removing any earlier
   Kiri entry from `cliPluginsExtraDirs`; `kiri setup --uninstall` removes
-  Kiri's plugin links) and the window
+  Kiri's plugin links) and the window. Get newer fork releases manually
+  from GitHub Releases
 - **Linux hosts**: the same `kiri` with no VM — the agent runs on the host's
   kernel (`cargo xtask linux`, `contrib/linux/kiri.service`); arm64 and
   x86-64; `tests/linux-host.sh` checks it. Packaged as `.deb` and `.rpm`
   (`packaging/linux`): `kiri` with the docker CLI, Compose and buildx, or
-  `kiri-lite` for the engine alone. Membership of the `kiri` group is
+  `kiri-lite` for the engine alone. Both packages are headless by default;
+  the desktop window is available separately as `kiri-ui` on x86-64.
+  Membership of the `kiri` group is
   root-equivalent, exactly like the `docker` group
 - **Windows**: the x86-64 Linux build in a WSL2 distro, and `kiri-win.exe`,
   which serves the API on `npipe:////./pipe/kiri` (the `kiri` docker

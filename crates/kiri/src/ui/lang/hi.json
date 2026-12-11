@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "जगह पर ही अपडेट होता है — कंटेनर या Kiri रीस्टार्ट करने की ज़रूरत नहीं।",
   "Newest first": "सबसे नए पहले",
   "Oldest first": "सबसे पुराने पहले",
-  "This distro runs the engine.": "यह डिस्ट्रो इंजन चलाता है।"
+  "This distro runs the engine.": "यह डिस्ट्रो इंजन चलाता है।",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} और बिल्ड कैश {cache}",
+  "Build cache {size}": "बिल्ड कैश {size}",
+  "Reclaim {size}": "{size} वापस पाएँ"
 }

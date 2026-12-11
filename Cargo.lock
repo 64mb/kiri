@@ -711,7 +711,7 @@ dependencies = [
 
 [[package]]
 name = "kiri"
-version = "0.3.0-1"
+version = "0.3.2-1"
 dependencies = [
  "block2",
  "dispatch2",
@@ -744,7 +744,7 @@ dependencies = [
 
 [[package]]
 name = "kiri-image"
-version = "0.3.0-1"
+version = "0.3.2-1"
 dependencies = [
  "flate2",
  "kiri-proto",
@@ -767,7 +767,7 @@ dependencies = [
 
 [[package]]
 name = "kiri-init"
-version = "0.3.0-1"
+version = "0.3.2-1"
 dependencies = [
  "flate2",
  "kiri-proto",
@@ -780,11 +780,11 @@ dependencies = [
 
 [[package]]
 name = "kiri-proto"
-version = "0.3.0-1"
+version = "0.3.2-1"
 
 [[package]]
 name = "kiri-vmm"
-version = "0.3.0-1"
+version = "0.3.2-1"
 dependencies = [
  "block2",
  "dispatch2",
@@ -796,7 +796,7 @@ dependencies = [
 
 [[package]]
 name = "kiri-win"
-version = "0.3.0-1"
+version = "0.3.2-1"
 dependencies = [
  "embed-resource",
  "libc",
@@ -814,7 +814,7 @@ dependencies = [
 
 [[package]]
 name = "kiri-zstd"
-version = "0.3.0-1"
+version = "0.3.2-1"
 dependencies = [
  "flate2",
  "kiri-proto",
@@ -2111,7 +2111,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.3.0-1"
+version = "0.3.2-1"
 
 [[package]]
 name = "yasna"

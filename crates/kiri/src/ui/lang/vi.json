@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "Cập nhật tại chỗ — không cần khởi động lại container hay Kiri.",
   "Newest first": "Mới nhất trước",
   "Oldest first": "Cũ nhất trước",
-  "This distro runs the engine.": "Bản phân phối này chạy engine."
+  "This distro runs the engine.": "Bản phân phối này chạy engine.",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} và bộ nhớ đệm build {cache}",
+  "Build cache {size}": "Bộ nhớ đệm build {size}",
+  "Reclaim {size}": "Thu hồi {size}"
 }

@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "Atnaujinama vietoje — nereikia iš naujo paleisti nei konteinerių, nei Kiri.",
   "Newest first": "Naujausi pirmiau",
   "Oldest first": "Seniausi pirmiau",
-  "This distro runs the engine.": "Ši distribucija vykdo variklį."
+  "This distro runs the engine.": "Ši distribucija vykdo variklį.",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} ir kūrimo talpykla {cache}",
+  "Build cache {size}": "Kūrimo talpykla {size}",
+  "Reclaim {size}": "Atlaisvinti {size}"
 }

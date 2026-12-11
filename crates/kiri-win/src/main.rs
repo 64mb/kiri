@@ -223,6 +223,7 @@ fn main() -> std::process::ExitCode {
         return std::process::ExitCode::FAILURE;
     }
     client::set_pipe(&cfg.pipe);
+    setup::clean_stale_downloads();
     if !setup {
         engine::heal_docker_config(&cfg.pipe);
     }

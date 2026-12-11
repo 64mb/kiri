@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "อัปเดตในที่เดิม — ไม่ต้องรีสตาร์ทคอนเทนเนอร์หรือ Kiri",
   "Newest first": "ใหม่สุดก่อน",
   "Oldest first": "เก่าสุดก่อน",
-  "This distro runs the engine.": "ดิสโทรนี้รันเอนจิน"
+  "This distro runs the engine.": "ดิสโทรนี้รันเอนจิน",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} และแคชบิลด์ {cache}",
+  "Build cache {size}": "แคชบิลด์ {size}",
+  "Reclaim {size}": "เรียกคืน {size}"
 }

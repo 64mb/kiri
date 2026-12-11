@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "అక్కడికక్కడే అప్‌డేట్ అవుతుంది — కంటైనర్‌లు లేదా Kiri రీస్టార్ట్ అవసరం లేదు.",
   "Newest first": "సరికొత్తవి ముందు",
   "Oldest first": "పాతవి ముందు",
-  "This distro runs the engine.": "ఈ డిస్ట్రో ఇంజిన్‌ను రన్ చేస్తుంది."
+  "This distro runs the engine.": "ఈ డిస్ట్రో ఇంజిన్‌ను రన్ చేస్తుంది.",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size}, బిల్డ్ కాష్ {cache}",
+  "Build cache {size}": "బిల్డ్ కాష్ {size}",
+  "Reclaim {size}": "{size} తిరిగి పొందు"
 }

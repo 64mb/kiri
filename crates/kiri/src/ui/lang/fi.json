@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "Päivittyy suoraan — kontteja tai Kiriä ei tarvitse käynnistää uudelleen.",
   "Newest first": "Uusin ensin",
   "Oldest first": "Vanhin ensin",
-  "This distro runs the engine.": "Tämä jakelu ajaa moottoria."
+  "This distro runs the engine.": "Tämä jakelu ajaa moottoria.",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} ja koontivälimuisti {cache}",
+  "Build cache {size}": "Koontivälimuisti {size}",
+  "Reclaim {size}": "Vapauta {size}"
 }

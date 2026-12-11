@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "در جا به‌روزرسانی می‌شود — نیازی به راه‌اندازی مجدد کانتینرها یا Kiri نیست.",
   "Newest first": "جدیدترین اول",
   "Oldest first": "قدیمی‌ترین اول",
-  "This distro runs the engine.": "این توزیع موتور را اجرا می‌کند."
+  "This distro runs the engine.": "این توزیع موتور را اجرا می‌کند.",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} و حافظهٔ پنهان ساخت {cache}",
+  "Build cache {size}": "حافظهٔ پنهان ساخت {size}",
+  "Reclaim {size}": "بازپس‌گیری {size}"
 }

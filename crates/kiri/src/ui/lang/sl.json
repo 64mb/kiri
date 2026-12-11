@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "Posodobi se na mestu — ponovni zagon kontejnerjev ali Kiri ni potreben.",
   "Newest first": "Najnovejši najprej",
   "Oldest first": "Najstarejši najprej",
-  "This distro runs the engine.": "Ta distribucija poganja pogon."
+  "This distro runs the engine.": "Ta distribucija poganja pogon.",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} in predpomnilnik gradenj {cache}",
+  "Build cache {size}": "Predpomnilnik gradenj {size}",
+  "Reclaim {size}": "Sprosti {size}"
 }

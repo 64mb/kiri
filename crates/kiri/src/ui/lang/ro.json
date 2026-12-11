@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "Se actualizează pe loc — nu necesită repornirea containerelor sau a Kiri.",
   "Newest first": "Cele mai noi primele",
   "Oldest first": "Cele mai vechi primele",
-  "This distro runs the engine.": "Această distribuție rulează motorul."
+  "This distro runs the engine.": "Această distribuție rulează motorul.",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} și cache de build {cache}",
+  "Build cache {size}": "Cache de build {size}",
+  "Reclaim {size}": "Recuperează {size}"
 }

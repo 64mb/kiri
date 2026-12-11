@@ -111,6 +111,7 @@ body.win .strip .lights, body.linux .strip .lights { display: none; }
 .sb:disabled { opacity: .3; cursor: default; background: transparent; color: var(--muted); }
 .sb:focus-visible { outline: none; box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--blue) 35%, transparent); }
 .sb.chev svg { width: 15px; height: 15px; }
+.menu button.tm-sep { margin-top: 5px; position: relative; } .menu button.tm-sep::before { content: ""; position: absolute; inset-inline: 4px; top: -3px; border-top: 1px solid var(--line); }
 .sb.back svg { transform: scaleX(-1); }
 .gfind { display: flex; align-items: center; gap: 7px; width: 280px; height: 28px; padding-block: 0; padding-inline: 10px 5px; margin-inline-end: 6px; border-radius: 8px; cursor: text; flex: none;
          background: var(--panel); border: 1px solid var(--line); transition: background-color .15s, border-color .15s, box-shadow .15s, width .2s ease; }
@@ -512,6 +513,22 @@ a.port:hover { text-decoration: underline; }
 table.sized .name[data-detail] > div:last-child { max-width: none; }
 .port-more { margin-inline-start: 4px; padding: 1px 6px; border: 0; border-radius: 5px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font: inherit; font-size: var(--fs); cursor: pointer; }
 .port-more:hover { color: var(--text); }
+/* A row's ports: the first and "+N", which opens the menu of every one. In a narrow column the
+   port gives way ("8080→8…"), never the button. */
+.port-wrap { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; vertical-align: middle; }
+.port-wrap a.port { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.port-wrap .port-more { flex: none; margin-inline-start: 0; }
+.port-more[aria-expanded=true] { color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 55%, var(--line)); }
+.menu.port-pop { width: auto; min-width: 176px; max-height: 280px; overflow-y: auto; }
+.menu.port-pop .port-item { display: flex; align-items: center; gap: 4px; }
+.menu.port-pop .port-go { flex: 1; min-width: 0; justify-content: flex-start; color: var(--blue-light); }
+.menu.port-pop .port-go:hover, .menu.port-pop .port-go:focus-visible { text-decoration: underline; }
+.menu.port-pop .port-copy { flex: none; width: 28px; height: 28px; min-height: 28px; padding: 0; justify-content: center; color: var(--muted); }
+.menu.port-pop .port-copy:hover, .menu.port-pop .port-copy:focus-visible { color: var(--text); }
+.menu.port-pop .port-copy svg { width: 14px; height: 14px; fill: currentColor; }
+.menu.port-pop .hd { display: flex; justify-content: space-between; gap: 12px; }
+.menu.port-pop .hd .n { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.menu.port-pop .port-foot { display: grid; border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
 .sub-name { color: var(--faint); font-size: var(--fs); }
 .themes { display: flex; gap: 12px; margin-top: -6px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
 .tcard { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text);
@@ -1018,6 +1035,10 @@ td.clip { max-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1080px) { .col-created { display: none; } }
 /* Images' ID goes first, so Used by and the boxes' column fit beside the buttons. */
 @media (max-width: 1160px) { .col-id { display: none; } }
+table[data-view="images"] :is(th, td).col-tag { padding-inline: 8px; }
+table[data-view="images"] :is(th, td).col-tight, table[data-view="images"] td.used { padding-inline: 7px; white-space: nowrap; }
+table[data-view="images"] td.actions { padding-inline: 8px 10px; }
+table[data-view="images"] tr.row td.actions .acts-row { padding-inline-start: 0; background: none; }
 .acts-row { display: flex; justify-content: flex-end; gap: 6px; }
 /* Buttons keep their size: the column grows to them (fitColumns), they never squeeze. */
 td.actions .acts-row > * { flex: none; }
@@ -1035,7 +1056,7 @@ td.actions .acts-row > * { flex: none; }
 /* A spinner is the ring alone, never in a button's box. */
 .btn:is(.ic, .more).rolling { pointer-events: none; border-color: transparent; background: none; box-shadow: none; }
 .btn.ic.rolling svg { display: none; }
-.btn.more.rolling { font-size: 0em; gap: 0; }
+.btn.more.rolling { font-size: 0em; gap: 0; color: transparent; }
 .btn:is(.ic, .more).rolling::after { content: ""; flex: none; box-sizing: border-box; width: 13px; height: 13px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--sun) 25%, transparent); border-top-color: var(--sun-text); animation: spin .9s linear infinite; }
 /* Open, held in place but unusable: the row keeps its shape and the column doesn't jump. */
 .btn.ghost:disabled { opacity: .22; }
@@ -1081,7 +1102,6 @@ tr.row:hover td.actions .acts-row { background: linear-gradient(var(--fwd), tran
 .panes { display: grid; gap: 28px; min-width: 0; }
 .pane h3 { font-size: var(--fs-head); }
 .about-version { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.updbar { width: 180px; height: 5px; border-radius: 9px; background: var(--raised); overflow: hidden; } .updbar span { display: block; height: 100%; background: var(--blue-light); }
 .linkbtn { background: none; border: 0; padding: 0; color: var(--blue-light); font: inherit; cursor: pointer; }
 .pref { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 20px; align-items: center; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
 .pref .t { font-weight: 600; }
@@ -1223,7 +1243,6 @@ button.st-chip { cursor: pointer; } button.st-chip:hover { border-color: color-m
 .about dt { color: var(--muted); }
 .about dd { font-variant-numeric: tabular-nums; }
 .about a { color: var(--blue-light); cursor: pointer; text-decoration: none; }
-.about .soc-i { width: 13px; height: 13px; vertical-align: -2px; margin-inline-end: 4px; opacity: .88; }
 /* The setup checklist: Linux opens on it until Kiri can run containers; the Mac shows it over a working window
    when a first-launch step failed (onboarding()). */
 #onb { position: fixed; inset: 0; z-index: 30; background: var(--bg); overflow: auto; display: grid; place-items: start center; }
@@ -1518,7 +1537,6 @@ button.st-chip { cursor: pointer; } button.st-chip:hover { border-color: color-m
                 position: relative; overflow: hidden; border-color: color-mix(in srgb, var(--moss) 40%, var(--line)); animation: rise .22s cubic-bezier(.2, 1.4, .4, 1); }
 /* Room for the close at the top right, whatever the toast. */
 .toast:has(> .tclose) { padding-inline-end: 30px; }
-/* The star card, asked once: a sun star beside a short line, and two buttons. */
 .toast.engine .yard { position: relative; width: 46px; height: 40px; }
 .toast.engine .yard i { position: absolute; left: 6px; bottom: 0; width: 34px; height: 10px; border-radius: 2px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line);
                         animation: relight .5s ease-out both; }
@@ -2104,7 +2122,7 @@ tr.usb-more > td { padding: 0; background: var(--panel); }
   <span class="drag"></span>
   <label class="gfind" id="gfind"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="7" cy="7" r="4.8"/><path d="M10.6 10.6L14 14"/></svg>
     <input id="gq" placeholder="Search containers, images…" data-i18n-ph="Search containers, images…" spellcheck="false" autocomplete="off" role="combobox" aria-controls="pal" aria-expanded="false" aria-label="Search Kiri" data-i18n-label="Search Kiri"><kbd id="gkbd">⌘K</kbd></label>
-  <button class="sb" id="strip-settings" title="Settings" data-i18n-title="Settings" aria-label="Settings" data-i18n-label="Settings"><svg viewBox="0 0 256 256" data-ph="gear"></svg></button>
+  <button class="sb" id="strip-settings" aria-pressed="false" title="Settings" data-i18n-title="Settings" aria-label="Settings" data-i18n-label="Settings"><svg viewBox="0 0 256 256" data-ph="gear"></svg></button>
 </header>
 
 <aside>
@@ -2126,7 +2144,6 @@ tr.usb-more > td { padding: 0; background: var(--panel); }
   <div class="navlabel">Kiri</div>
   <nav>
     <button data-view="usb"><svg class="i" viewBox="0 0 256 256" data-ph="usb"></svg><span class="lbl" data-i18n="USB">USB</span><span class="count" id="n-usb"></span></button>
-    <button data-view="settings"><svg class="i" viewBox="0 0 256 256" data-ph="gear"></svg><span class="lbl" data-i18n="Settings">Settings</span></button>
   </nav>
 
   <section class="vm">
@@ -2501,6 +2518,21 @@ const isBuildWorker = (c) => /^\/?buildx_buildkit_/.test(c.Names?.[0] || "");
 const BUILDKIT_IMAGE = "moby/buildkit:buildx-stable-1";
 const isBuilderImage = (i) => !!i.RepoTags?.length && i.RepoTags.every((t) => t === BUILDKIT_IMAGE);
 const isBuilderVolume = (v) => /^buildx_buildkit_.+_state$/.test(v.Name || "");
+const isForgeCache = (b) => {
+  const id = String(b?.ID || ""), desc = String(b?.Description || "");
+  return desc.startsWith("kiri ") || /^(?:sha256:)?[0-9a-f]{64}(?:\.|$)/i.test(id);
+};
+function buildCacheSizes(df = ui.diskUsage) {
+  const n = (x) => (typeof x === "number" && x > 0 ? x : 0);
+  const bvol = (df?.Volumes || []).filter(isBuilderVolume).reduce((a, v) => a + n(v.UsageData?.Size), 0);
+  let bk = 0, native = 0;
+  for (const b of df?.BuildCache || []) {
+    if (isForgeCache(b)) native += n(b.Size);
+    else bk += n(b.Size);
+  }
+  const buildkit = Math.max(bk, bvol);
+  return { buildkit, native, total: buildkit + native };
+}
 const isDigest = (tag) => /^[a-z0-9]+:[0-9a-f]{32,}$/.test(tag);
 const digestShort = (tag) => tag.slice(0, tag.indexOf(":") + 9);
 // A tag that is a commit or content hash (CI tags images with them): its first 12, like an image ID; the whole tag on hover.
@@ -4139,7 +4171,7 @@ function drawCtxCard() {
     : c.finished ? `<div class="sub">${c.failed ? trn(c.done, "Brought {n} item over from {engine}; {failed} failed (Settings → Import says why).", "Brought {n} items over from {engine}; {failed} failed (Settings → Import says why).", { engine: label, failed: c.failed }) : trn(c.done, "Brought {n} item over from {engine}.", "Brought {n} items over from {engine}.", { engine: label })}</div>`
     : `<div class="sub">${tr("Bringing your images over from {engine}: {done} of {total}.", { engine: label, done: n, total: c.total })}</div><div class="ctx-prog"><i style="width:${Math.round(n / c.total * 100)}%"></i></div><div class="sub">${tr("They appear in Images as they arrive.")}</div>`;
   el.innerHTML = `<button class="x" data-ctxclose title="${tr("Close")}" aria-label="${tr("Close")}">×</button>
-    <div class="head"><div class="ic ok">${UPD_ICON.ok}</div><div class="txt"><h4>${tr("docker now uses {app}", { app })}</h4>${body}</div></div>
+    <div class="head"><div class="ic ok">${svgOf("checkcircle")}</div><div class="txt"><h4>${tr("docker now uses {app}", { app })}</h4>${body}</div></div>
     <div class="row-end"><span></span><span><button class="btn sm" data-ctxback>${tr("Switch back")}</button>${c.total ? ` <button class="btn sm" data-ctximages>${tr("Show Images")}</button>` : ""}</span></div>`;
   el.hidden = false;
 }
@@ -4304,8 +4336,13 @@ function buildAsk(engine) {
    it takes, and clearing its cache. Made on the first build, not before. */
 function builderPref() {
   const img = ui.builderImage, vol = ui.builderVolume;
-  if (!img && !vol) return `<div class="pref"><span class="t">${tr("Kiri's builder")}</span><span class="d">${tr("Not set up yet. It's made on your first build, which downloads BuildKit (about 110 MB) once.")}</span></div>`;
-  const parts = img && vol ? tr("BuildKit {size} and its build cache", { size: size(img.Size) }) : img ? tr("BuildKit {size}", { size: size(img.Size) }) : tr("its build cache");
+  const { total: cacheBytes } = buildCacheSizes();
+  if (!img && !vol && !(cacheBytes > 0)) return `<div class="pref"><span class="t">${tr("Kiri's builder")}</span><span class="d">${tr("Not set up yet. It's made on your first build, which downloads BuildKit (about 110 MB) once.")}</span></div>`;
+  const hasCache = !!vol || cacheBytes > 0;
+  const parts = img && hasCache
+    ? (cacheBytes > 0 ? tr("BuildKit {size} and build cache {cache}", { size: size(img.Size), cache: size(cacheBytes) }) : tr("BuildKit {size} and its build cache", { size: size(img.Size) }))
+    : img ? tr("BuildKit {size}", { size: size(img.Size) })
+    : cacheBytes > 0 ? tr("Build cache {size}", { size: size(cacheBytes) }) : tr("its build cache");
   return `<div class="pref"><span class="t">${tr("Kiri's builder")}</span><span class="d">${tr("{parts}. Not listed in Images or Volumes: it's docker build's machinery.", { parts })}</span>
     <button class="btn sm" data-buildprune${ui.bwPruning ? " disabled" : ""}>${ui.bwPruning ? tr("Clearing…") : tr("Clear build cache")}</button></div>`;
 }
@@ -4636,7 +4673,8 @@ function storagePruneRow(moving) {
   const stoppedN = ui.containers.filter((c) => c.State !== "running").length;
   const danglingImgs = ui.images.filter((i) => !(i.RepoTags || []).some((t) => t && t !== "<none>:<none>" && !t.startsWith("sha256:")));
   const danglingSize = danglingImgs.reduce((a, i) => a + (i.Size || 0), 0);
-  const hasCache = !!ui.builderVolume;
+  const { total: cacheBytes } = buildCacheSizes();
+  const hasCache = !!ui.builderVolume || cacheBytes > 0;
   const hasUnused = stoppedN > 0 || danglingImgs.length > 0 || hasCache;
   let d = "";
   if (ui.stPruning) {
@@ -4648,7 +4686,10 @@ function storagePruneRow(moving) {
       const cnt = trn(danglingImgs.length, "{n} untagged image", "{n} untagged images");
       parts.push(danglingSize > 0 ? tr("{count} ({size})", { count: cnt, size: size(danglingSize) }) : cnt);
     }
-    if (hasCache) parts.push(tr("build cache"));
+    if (hasCache) {
+      const lbl = tr("build cache");
+      parts.push(cacheBytes > 0 ? tr("{count} ({size})", { count: lbl, size: size(cacheBytes) }) : lbl);
+    }
     d = `${parts.join(" · ")}.`;
   } else if (ui.stPruned && ui.stPruned.freed > 0) {
     d = tr("No stopped containers, untagged images or build cache · {freed}.", {
@@ -4676,8 +4717,8 @@ function storageParts(s) {
   const ctrs = df.Containers || [];
   const running = ctrs.filter((c) => c.State === "running").reduce((a, c) => a + n(c.SizeRw), 0);
   const stopped = ctrs.filter((c) => c.State !== "running").reduce((a, c) => a + n(c.SizeRw), 0);
-  const vols = (df.Volumes || []).reduce((a, v) => a + n(v.UsageData?.Size), 0);
-  const cache = (df.BuildCache || []).reduce((a, b) => a + n(b.Size), 0);
+  const vols = (df.Volumes || []).filter((v) => !isBuilderVolume(v)).reduce((a, v) => a + n(v.UsageData?.Size), 0);
+  const cache = buildCacheSizes(df).total;
   const parts = [
     { k: "img", label: tr("Images"), bytes: Math.max(0, n(df.LayersSize) - unusedImg), view: "images" },
     { k: "ctr", label: tr("Containers"), bytes: running, view: "containers" },
@@ -4711,6 +4752,35 @@ function storageUsage(s) {
   </div>`;
 }
 
+const ST_RECLAIM_BANNER_MIN = 2 * 1024 ** 3;
+const ST_RECLAIM_DISMISS_KEY = "kiri.stReclaimDismissed";
+let stReclaimDismissedFallback = 0;
+function stReclaimDismissedBytes() {
+  try { return Number(localStorage.getItem(ST_RECLAIM_DISMISS_KEY) || "") || 0; } catch { return stReclaimDismissedFallback; }
+}
+function setStReclaimDismissed(bytes) {
+  stReclaimDismissedFallback = bytes;
+  try {
+    if (bytes > 0) localStorage.setItem(ST_RECLAIM_DISMISS_KEY, String(bytes));
+    else localStorage.removeItem(ST_RECLAIM_DISMISS_KEY);
+  } catch {}
+}
+function storageReclaimBanner(s, moving) {
+  if (LINUX || moving || ui.stReclaiming || s.state === "unavailable" || s.vhdx_sparse) return "";
+  if (!(s.reclaimable > ST_RECLAIM_BANNER_MIN) || s.reclaimable <= stReclaimDismissedBytes()) return "";
+  const desc = WIN
+    ? tr("Returns unused space in {vhdx} to Windows. Compacting restarts the engine.", { vhdx: '<span class="mono">ext4.vhdx</span>' })
+    : tr("Returns unused blocks in the VM disk to {os} without stopping containers.", { os: OS });
+  return `<div class="st-box warn" data-streclaimbanner role="status">
+    <div class="st-hd"><svg class="i" viewBox="0 0 256 256" aria-hidden="true"><path d="${PH.harddrive}"/></svg><span>${tr("Reclaim {size}", { size: size(s.reclaimable) })}</span></div>
+    <p>${desc}</p>
+    <div class="st-row">
+      <button class="btn primary" data-streclaim>${WIN ? tr("Compact disk…") : tr("Reclaim space")}</button>
+      <button class="btn" data-streclaimdismiss>${tr("Dismiss")}</button>
+    </div>
+  </div>`;
+}
+
 function storagePane() {
   const s = ui.storage;
   if (!s) return `<div class="pane"><h3>${tr("Storage")}</h3><p class="muted">${tr("Loading…")}</p></div>`;
@@ -4740,6 +4810,7 @@ function storagePane() {
   return `<div class="pane"><h3>${tr("Storage")}</h3>
     ${unavail ? storageUnavailableBox(s, false) : ""}
     ${!unavail ? storageUsage(s) : ""}
+    ${storageReclaimBanner(s, moving)}
     ${progressBox}
     ${errBox}
     ${oldRow}
@@ -5040,7 +5111,17 @@ function heads(head, view) {
   // it moves the line to that column.
   const flex = (i) => !head[i]?.[3]?.fixed;
   const grip = (i) => (flex(i) && head.some((_, k) => k > i && flex(k)) ? `<span class="col-resize" data-col="${i}" title="${tr("Drag to resize, double-click to reset")}"></span>` : "");
-  const size = (o) => (o?.fixed ? ` data-fixed="${esc(o.fixed)}" data-extra="${o.extra || 0}"` : o?.share ? ` data-share="${o.share}"` : "");
+  const size = (o) => {
+    if (!o) return "";
+    if (o.fixed) return ` data-fixed="${esc(o.fixed)}" data-extra="${o.extra || 0}"${o.mono ? ' data-mono="1"' : ""}`;
+    if (!o.share) return "";
+    return ` data-share="${o.share}"`
+      + (o.min != null ? ` data-min="${o.min}"` : "")
+      + (o.max != null ? ` data-max="${o.max}"` : "")
+      + (o.fit ? ` data-fit="${esc(Array.isArray(o.fit) ? o.fit.join("\n") : o.fit)}"` : "")
+      + (o.extra ? ` data-extra="${o.extra}"` : "")
+      + (o.mono ? ' data-mono="1"' : "");
+  };
   const th = ([h, c, key, o], i) => {
     if (!key) return `<th class="${c || ""}"${size(o)}>${h}${grip(i)}</th>`;
     const on = sort?.key === key;
@@ -5086,6 +5167,7 @@ function saveWidths() { send("setpref", { name: "columnWidths", value: widths() 
 const headCells = (tbl) => { const cells = [...tbl.tHead.rows[0].cells].filter((th) => !th.classList.contains("ck")); return [cells, cells.pop()]; };
 const visible = (el) => getComputedStyle(el).display !== "none";
 const COL_MIN = 110;
+const RESIZE_MIN = 48;
 function fitColumns() {
   const tbl = $("content").querySelector("table[data-view]");
   if (!tbl) return;
@@ -5106,24 +5188,47 @@ function fitColumns() {
   // Each column's own padding: the first one beside the boxes has less on its left than the rest.
   const pad = (th) => { const cs = getComputedStyle(th); return parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight); };
   // The heading's room includes its sort arrow (th .arrow: 10px wide, 3px margin) even when not sorted.
-  const fixedPx = (th) => Math.ceil(Math.max(textWidth(tbl, th.dataset.fixed) + (+th.dataset.extra || 0), textWidth(tbl, th.firstChild?.textContent || "", th) + 14) + pad(th));
+  const fitPx = (th, raw) => {
+    const cls = th.dataset.mono ? "mono" : "";
+    const sample = Math.max(0, ...raw.split("\n").map((s) => textWidth(tbl, s, undefined, cls))) + (+th.dataset.extra || 0);
+    return Math.ceil(Math.max(sample, textWidth(tbl, th.firstChild?.textContent || "", th) + 14) + pad(th));
+  };
+  const fixedPx = (th) => fitPx(th, th.dataset.fixed);
   const taken = cells.reduce((a, th) => a + (visible(th) && fixed(th) ? fixedPx(th) : 0), 0);
-  const room = tbl.parentElement.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight) - lastW - ck - taken;
+  const room = Math.max(0, tbl.parentElement.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight) - lastW - ck - taken);
   const share = (th, i) => (fixed(th) || !visible(th) ? 0 : w ? w.cols[i] : +th.dataset.share || 1);
-  const total = cells.reduce((a, th, i) => a + share(th, i), 0) || 1;
-  // No column narrower than COL_MIN: the room it needs comes off the wider ones.
-  // When there isn't room for every column at COL_MIN (wide Actions, as a failed
-  // pull's Retry and Dismiss in German), they share the floor evenly rather than
-  // the widest column giving up all of it.
-  const px = cells.map((th, i) => share(th, i) / total * room);
-  const min = Math.min(COL_MIN, Math.floor(room / (px.filter(Boolean).length || 1)));
-  const short = px.reduce((a, v) => a + (v && v < min ? min - v : 0), 0);
-  const spare = px.reduce((a, v) => a + (v > min ? v - min : 0), 0) || 1;
-  const fits = px.map((v) => Math.floor(!v ? 0 : v < min ? min : v - (v - min) / spare * short));
-  // What rounding down left goes to the widest, so the columns fill the room exactly
-  // (the table spreads any rest over every column, the boxes' too).
-  const left = Math.floor(room) - fits.reduce((a, v) => a + v, 0), widest = fits.indexOf(Math.max(...fits));
-  if (left > 0 && left < fits.length && widest >= 0 && !fixed(cells[widest])) fits[widest] += left;
+  // Respect per-column fit/min floors and optional caps (e.g. Tag's 160px pill cap)
+  // in default layout; manual column resizes use RESIZE_MIN with no upper cap.
+  const lo = cells.map((th, i) => {
+    if (!share(th, i)) return 0;
+    if (w) return RESIZE_MIN;
+    return th.dataset.fit ? fitPx(th, th.dataset.fit) : th.dataset.min ? +th.dataset.min : COL_MIN;
+  });
+  const loSum = lo.reduce((a, v) => a + v, 0);
+  if (loSum > room && loSum > 0) {
+    const scale = room / loSum;
+    for (let i = 0; i < lo.length; i++) lo[i] *= scale;
+  }
+  const hi = cells.map((th, i) => (!share(th, i) || w || !th.dataset.max ? Infinity : Math.max(lo[i], +th.dataset.max + pad(th))));
+  const locked = cells.map((th, i) => (share(th, i) ? null : 0));
+  for (let step = 0; step <= cells.length; step++) {
+    const rem = room - locked.reduce((a, v) => a + (v ?? 0), 0);
+    const remS = cells.reduce((a, th, i) => a + (locked[i] === null ? share(th, i) : 0), 0) || 1;
+    const under = cells.map((_, i) => (locked[i] === null && share(cells[i], i) / remS * rem < lo[i] ? i : -1)).filter((i) => i >= 0);
+    if (under.length) { for (const i of under) locked[i] = lo[i]; continue; }
+    const over = cells.map((_, i) => (locked[i] === null && share(cells[i], i) / remS * rem > hi[i] ? i : -1)).filter((i) => i >= 0);
+    if (over.length) { for (const i of over) locked[i] = hi[i]; continue; }
+    for (let i = 0; i < cells.length; i++) if (locked[i] === null) locked[i] = share(cells[i], i) / remS * rem;
+    break;
+  }
+  const fits = locked.map((v) => Math.max(0, Math.floor(v || 0)));
+  // What rounding down left goes to the widest uncapped column, so the columns fill the room exactly.
+  const left = Math.floor(room) - fits.reduce((a, v) => a + v, 0);
+  let widest = -1;
+  for (let i = 0; i < fits.length; i++) {
+    if (!fixed(cells[i]) && share(cells[i], i) && fits[i] < hi[i] && (widest < 0 || fits[i] > fits[widest])) widest = i;
+  }
+  if (left > 0 && left < fits.length && widest >= 0) fits[widest] += left;
   cells.forEach((th, i) => {
     const px = `${fixed(th) ? fixedPx(th) : fits[i]}px`;
     if (th.style.width !== px) th.style.width = px;
@@ -5131,9 +5236,10 @@ function fitColumns() {
   if (last.style.width !== `${lastW}px`) last.style.width = `${lastW}px`;
 }
 // How wide a text is in a row's cell (or in a heading, with its capitals and spacing).
-function textWidth(tbl, text, inside) {
+function textWidth(tbl, text, inside, cls) {
   const m = document.createElement("span");
   m.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap";
+  if (cls) m.className = cls;
   m.textContent = text;
   (inside || tbl.tBodies[0]?.rows[0]?.cells[1] || tbl).appendChild(m);
   const w = m.offsetWidth;
@@ -5226,16 +5332,21 @@ function noMatch(before = "") {
 }
 /* i18n */ void [tr("Running"), tr("Stopped"), tr("Failed"), tr("In use"), tr("Unused"), tr("Untagged"), tr("Building"), tr("Completed"), tr("Canceled"), tr("Waiting"), tr("Done"), tr("Failing")];
 
-// Published ports, each a link. The table shows the first and "+N more" for the
-// rest, so one busy container does not stretch every row; the details pane
-// lists them all.
-function ports(c, first) {
+// Published ports, each a link. The table shows the first and "+N" for the rest,
+// a button whose menu lists every port to open or copy (#1204); the details pane
+// lists them all inline.
+function publishedPorts(c) {
   const seen = new Set();
-  const all = (c.Ports || []).filter((p) => p.PublicPort && !seen.has(p.PublicPort) && seen.add(p.PublicPort));
-  const link = (p) => `<a class="port" data-open="http://localhost:${Number(p.PublicPort)}">${Number(p.PublicPort)}→${Number(p.PrivatePort)}</a>`;
+  return (c?.Ports || []).filter((p) => p.PublicPort && !seen.has(p.PublicPort) && seen.add(p.PublicPort));
+}
+const portHref = (p) => `http://localhost:${Number(p.PublicPort)}`;
+const portLabel = (p) => `${Number(p.PublicPort)}→${Number(p.PrivatePort)}`;
+function ports(c, first) {
+  const all = publishedPorts(c);
+  const link = (p) => `<a class="port" data-open="${portHref(p)}">${portLabel(p)}</a>`;
   if (!first || all.length <= first) return all.map(link).join(" ");
   const rest = all.slice(first);
-  return `${all.slice(0, first).map(link).join(" ")} <button class="port-more" data-detail="${esc(c.Id)}" title="${esc(rest.map((p) => `${p.PublicPort}→${p.PrivatePort}`).join("\n"))}">${tr("+{n} more", { n: rest.length })}</button>`;
+  return `<span class="port-wrap" data-portmenu="${esc(c.Id)}">${all.slice(0, first).map(link).join(" ")} <button type="button" class="port-more" data-portmore="${esc(c.Id)}" aria-haspopup="menu" aria-expanded="false" title="${tr("+{n} more", { n: rest.length })}" aria-label="${tr("+{n} more", { n: rest.length })}">+${rest.length}</button></span>`;
 }
 
 const CONTAINER_SORT = {
@@ -6085,7 +6196,42 @@ function containerRow(c, member = false, o = {}) {
 const restart0 = () => ibtn("restart", tr("Start it to restart it"), "disabled", "ghost");
 
 // The ⋯ menu: the actions that don't need a button of their own.
-function closeMenu() { document.querySelector(".menu")?.remove(); }
+function closeMenu() {
+  const menu = document.querySelector(".menu");
+  if (menu?.id === "port-pop") menu.opener?.setAttribute("aria-expanded", "false");
+  menu?.remove();
+}
+// A row's "+N": every published port, each to open or copy, and Change ports at the foot.
+// Its second press closes it.
+function openPortMenu(anchor, id) {
+  if ($("port-pop")?.dataset.portid === id) return closeMenu();
+  const c = ui.containers.find((x) => x.Id === id);
+  const all = publishedPorts(c);
+  if (!all.length) return;
+  closeMenu();
+  const menu = document.createElement("div");
+  menu.className = "menu pick port-pop";
+  menu.id = "port-pop";
+  menu.dataset.portid = id;
+  menu.setAttribute("role", "menu");
+  menu.innerHTML = `<div class="hd"><span>${tr("Ports")}</span><span class="n">${all.length}</span></div>` + all.map((p) => {
+    const url = portHref(p);
+    return `<div class="port-item"><button type="button" role="menuitem" class="port-go" data-open="${url}" title="${tr("Open {url}", { url })}"><span class="p">${portLabel(p)}</span></button><button type="button" role="menuitem" class="copy port-copy" data-copy="${url}" title="${tr("Copy link")}" aria-label="${tr("Copy link")}"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="${PH.copy}"/></svg></button></div>`;
+  }).join("") + `<div class="port-foot"><button type="button" role="menuitem" data-ports="${esc(id)}">${tr("Change ports")}</button></div>`;
+  menu.opener = anchor.querySelector?.(".port-more") || anchor;
+  menu.opener.setAttribute("aria-expanded", "true");
+  document.body.append(menu);
+  const r = anchor.getBoundingClientRect();
+  const k = menu.getBoundingClientRect().width / menu.offsetWidth || 1;
+  menu.style.maxHeight = `${Math.max(0, Math.min(280, (innerHeight - 16) / k))}px`;
+  const w = menu.offsetWidth * k, h = menu.offsetHeight * k;
+  const left = rtl() ? Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) : Math.max(8, Math.min(r.left, innerWidth - w - 8));
+  const preferredTop = r.bottom + 4 + h > innerHeight - 8 ? r.top - h - 4 : r.bottom + 4;
+  const top = Math.max(8, Math.min(preferredTop, innerHeight - h - 8));
+  menu.style.left = `${left / k}px`;
+  menu.style.top = `${top / k}px`;
+  menu.querySelector("button")?.focus();
+}
 function openMenu(button, id, project) {
   closeMenu();
   const c = ui.containers.find((x) => x.Id === id);
@@ -6093,18 +6239,23 @@ function openMenu(button, id, project) {
   // The project page's ⋯: there while it runs in part, for Stop all.
   if (project && ui.view === "compose" && !button.dataset.gview) return showMenu(button, [[tr("Stop all"), `data-g="stop" data-project="${esc(project)}"`]]);
   // A project's: Restart all and Remove project, as its list has them (LISTS[view].groupMenu).
-  const own = [[tr("Restart all"), `data-g="restart" data-project="${esc(project)}"`], [tr("Remove project"), `data-g="remove" data-project="${esc(project)}"`, "danger"]];
-  const items = project ? LISTS[button.dataset.gview]?.groupMenu?.(project, own) || own : [[tr("Ports…"), `data-ports="${esc(id)}"`]];
-  if (project) return showMenu(button, items);
+  if (project) {
+    const own = [[tr("Restart all"), `data-g="restart" data-project="${esc(project)}"`], [tr("Remove project"), `data-g="remove" data-project="${esc(project)}"`, "danger"]];
+    return showMenu(button, LISTS[button.dataset.gview]?.groupMenu?.(project, own) || own);
+  }
   // Open lives here now that the row's first button is Restart.
   const domain = c.State === "running" && c.Ports?.length ? localUrl(c, cname(c)) : "";
-  if (domain) items.unshift([tr("Open {addr}", { addr: esc(domain) }), `data-open="${esc(domain)}"`]);
-  if (c.State === "running") items.push([tr("Pause"), `data-c="pause" data-id="${esc(id)}"`]);
-  if (c.State === "paused") items.push([tr("Resume"), `data-c="unpause" data-id="${esc(id)}"`]);
+  const open = [];
+  if (domain) open.push([tr("Open {addr}", { addr: esc(domain) }), `data-open="${esc(domain)}"`]);
+  if (c.State === "running") open.push([tr("Open in Terminal"), `data-terminal="${esc(cname(c))}"`]);
+  const mid = [[tr("Ports…"), `data-ports="${esc(id)}"`]];
+  if (c.State === "running") mid.push([tr("Pause"), `data-c="pause" data-id="${esc(id)}"`]);
+  if (c.State === "paused") mid.push([tr("Resume"), `data-c="unpause" data-id="${esc(id)}"`]);
   // A row drawn without Remove (Compose) has none here either; one of a project's can show its service in the file.
-  if (button.dataset.mfile != null && cmpProject(button.dataset.mfile)?.error !== CMP_NO_COMPOSE_FILE) items.push([tr("Show in compose file"), `data-mfile="${esc(button.dataset.mfile)}" data-svc="${esc(button.dataset.svc || "")}"`]);
+  if (button.dataset.mfile != null && cmpProject(button.dataset.mfile)?.error !== CMP_NO_COMPOSE_FILE) mid.push([tr("Show in compose file"), `data-mfile="${esc(button.dataset.mfile)}" data-svc="${esc(button.dataset.svc || "")}"`]);
   // kiri-k8s goes with Kubernetes, in Settings, not from here.
-  if (!isKiriK8s(c) && button.dataset.noremove == null) items.push([tr("Remove"), `data-c="remove" data-id="${esc(id)}"`, "danger"]);
+  const danger = !isKiriK8s(c) && button.dataset.noremove == null ? [[tr("Remove"), `data-c="remove" data-id="${esc(id)}"`, "danger"]] : [];
+  const items = [open, mid, danger].filter((g) => g.length).flatMap((g, gi) => g.map(([label, attrs, cls], ii) => [label, attrs, [cls, gi && !ii ? "tm-sep" : ""].filter(Boolean).join(" ")]));
   showMenu(button, items);
 }
 function showMenu(button, items) {
@@ -6129,15 +6280,17 @@ function showMenu(button, items) {
 document.addEventListener("click", (ev) => {
   const item = ev.target.closest(".menu button");
   if (item) {
+    if (item.dataset.copy != null) { send("copy", { name: item.dataset.copy }); copiedBtn(item); return; }
     if (item.dataset.open) send("open", { name: item.dataset.open });
+    else if (item.dataset.terminal) send("terminal", { name: item.dataset.terminal });
     else if (item.dataset.ports) openPorts(item.dataset.ports);
     else if (item.dataset.c) containerAction(item.dataset.c, item.dataset.id);
     else if (item.dataset.g) projectAsk(item.dataset.project, item.dataset.g);
     else composeClick((q) => item.closest(q));
     return closeMenu();
   }
-  // The ⋯ button and a Share button with a choice open their own menu.
-  if (!ev.target.closest("[data-more], [data-gmore], [data-smore]")) closeMenu();
+  // the overflow and published port buttons open their own menus
+  if (!ev.target.closest("[data-more], [data-gmore], [data-smore], [data-portmore]")) closeMenu();
 });
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") {
@@ -6517,21 +6670,29 @@ function renderImages() {
     const picked = ui.picked && (i.RepoTags || []).some((t) => t === ui.picked || t === `${ui.picked}:latest`);
     rows.push(`<tr class="row${picked ? " picked" : ""}${chosen("images", i)}" data-rowopen="img" data-key="${esc(name)}"${pickAt("images", i)}>
       ${pickCell("images", i)}<td class="clip"><div class="name" data-img="${esc(name)}" title="${esc(repo)}">${tile(i.icon)}<div><span class="link">${esc(repo)}</span></div></div></td>
-      <td class="clip">${untagged(i) ? `<span class="tag none">${tr("untagged")}</span>` : tagPill(tag)}</td>
+      <td class="clip col-tag">${untagged(i) ? `<span class="tag none">${tr("untagged")}</span>` : tagPill(tag)}</td>
       ${usedCell(i, lit)}
-      <td class="mono muted col-id"><span class="sel">${esc(short(i.Id))}</span>${copyBtn(i.Id, tr("image ID"))}</td>
-      <td class="r num">${size(i.Size)}</td>
-      <td class="muted col-created">${i.Created > 0 ? ago(i.Created) : ""}</td>
-      <td class="muted">${i.Pulled ? ago(i.Pulled) : ""}</td>
+      <td class="mono muted col-id col-tight"><span class="sel">${esc(short(i.Id))}</span>${copyBtn(i.Id, tr("image ID"))}</td>
+      <td class="r num col-tight">${size(i.Size)}</td>
+      <td class="muted col-created col-tight">${i.Created > 0 ? ago(i.Created) : ""}</td>
+      <td class="muted col-tight">${i.Pulled ? ago(i.Pulled) : ""}</td>
       <td class="actions"><div class="acts-row">
         ${runBtn(name, true)}
         ${ibtn("pull", tr("Pull"), `data-pull="${esc(name)}" ${pulling(name) || untagged(i) ? "disabled" : ""}`)}
         ${ibtn("trash", tr("Remove"), `data-rmi="${esc(name)}"`, "danger")}
       </div></td></tr>`);
   }
-  // Shares like Containers: the table is always fixed-layout so a long repo or
-  // tag ellipsises instead of pushing Actions off the window.
-  table([[tr("Repository"), "", "repo", { share: 3 }], [tr("Tag"), "", "tag", { share: 1.2 }], [tr("Used by"), "", "used", { share: 1.4 }], ["ID", "col-id", "id", { share: 1 }], [tr("Size"), "r", "size", { share: 0.8 }], [tr("Created"), "col-created", "created", { share: 1 }], [tr("Pulled"), "", "pulled", { share: 1 }]], rows, "images");
+  const agoSample = [tr("just now"), tr("yesterday"), tr("{n} min ago", { n: 59 }), tr("{n} days ago", { n: 24 })];
+  // Prioritise Repository and Tag while keeping ID, Size, Created, and Pulled compact.
+  table([
+    [tr("Repository"), "", "repo", { share: 6, min: 150 }],
+    [tr("Tag"), "col-tag", "tag", { share: 2.6, min: 124, max: 160 }],
+    [tr("Used by"), "col-tight", "used", { share: 0.9, fit: tr("not in use"), extra: 24 }],
+    ["ID", "col-id col-tight", "id", { share: 0.55, fit: "000000000000", extra: 22, mono: true }],
+    [tr("Size"), "r col-tight", "size", { share: 0.3, fit: "999.9 MB" }],
+    [tr("Created"), "col-created col-tight", "created", { share: 0.4, fit: agoSample }],
+    [tr("Pulled"), "col-tight", "pulled", { share: 0.4, fit: agoSample }],
+  ], rows, "images");
 }
 
 // An image's page: Images › name, with its layers and settings read from Kiri's store.
@@ -7409,6 +7570,7 @@ function render() {
   const v = ui.view;
   if ($("content").dataset.hold && ($("content").dataset.hold !== v || ui.detail || k8s.detail || k8s.svc)) dropHold();
   document.querySelectorAll("nav button").forEach((b) => (b.dataset.view === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+  $("strip-settings")?.setAttribute("aria-pressed", String(v === "settings"));
   // Always through setHTML: a title written another way leaves its cache stale at the next refresh.
   setHTML($("title"), v === "usb" ? esc(tr("USB")) : v === "compose" ? "Compose" : esc(tr(v[0].toUpperCase() + v.slice(1))));
   /* i18n */ void [tr("docker flag"), tr("Containers"), tr("Images"), tr("Volumes"), tr("Networks"), tr("Builds"), tr("Pods"), tr("Services"), tr("Settings"), tr("Share")];
@@ -8519,7 +8681,7 @@ window.kiri = {
       case "composeprojects": case "composefile": case "composeplan": case "composelogs": case "composeapply": case "composeopened": case "composerestored": case "composeaction": cmpEvent(e); break;
       case "usb": usbList(e); break;
       case "usbdone": usbDone(e); break;
-      case "buildpruned": ui.bwPruning = false; toast(e.error ? "error" : "ok", e.error ? tr("Couldn't clear the build cache: {error}", { error: e.error }) : e.freed ? tr("Build cache cleared: freed {size}", { size: size(e.freed) }) : tr("Build cache cleared")); if (ui.view === "settings") render(); break;
+      case "buildpruned": ui.bwPruning = false; send("diskusage"); toast(e.error ? "error" : "ok", e.error ? tr("Couldn't clear the build cache: {error}", { error: e.error }) : e.freed ? tr("Build cache cleared: freed {size}", { size: size(e.freed) }) : tr("Build cache cleared")); if (ui.view === "settings") render(); break;
       case "hub":
         (e.kind === "search" ? pp.search : pp.tags).set(e.key, e.error ? { error: e.error } : { items: e.items || [] });
         if (pp.open && pp.mode === "search" && e.kind === "search") ppList();
@@ -8679,6 +8841,7 @@ window.kiri = {
           stopRestartOverlay();
         }
         if (e.reclaimable > 0) ui.stReclaimed = null;
+        if (e.state === "ok" && typeof e.reclaimable === "number" && e.reclaimable <= ST_RECLAIM_BANNER_MIN && stReclaimDismissedBytes() > 0) setStReclaimDismissed(0);
         if (ui.view === "settings" || e.state === "unavailable" || wasUnavail) render();
         break;
       }
@@ -8689,6 +8852,7 @@ window.kiri = {
           toast("error", tr("Couldn't reclaim disk space: {error}", { error: e.error }));
         } else {
           ui.stReclaimed = e;
+          if (!(e.reclaimable > ST_RECLAIM_BANNER_MIN)) setStReclaimDismissed(0);
           if (ui.storage && e.after != null) {
             ui.storage = { ...ui.storage, disk_host: e.after, ...(e.in_use != null ? { disk_in_use: e.in_use } : {}), reclaimable: e.reclaimable ?? 0 };
           }
@@ -8797,6 +8961,7 @@ $("content").addEventListener("click", (ev) => {
   else if ((el = t("[data-rmnet]"))) { const id = el.dataset.rmnet, n = ui.networks.find((x) => x.Id === id); confirmRemove(tr("Remove network {name}?", { name: esc(n?.Name || short(id)) }), "", tr("Remove"), () => send("rmnet", { id })); }
   else if ((el = t("[data-listenpub]"))) publishListening(el.dataset.listenpub);
   else if ((el = t("[data-open]"))) send("open", { name: el.dataset.open });
+  else if ((el = t("[data-portmore]"))) openPortMenu(el.closest("[data-portmenu]") || el, el.dataset.portmore);
   else if ((el = t("[data-ports]"))) openPorts(el.dataset.ports);
   else if (t("[data-envedit]")) envOpen();
   else if (t("[data-envcancel]")) { ui.detail.env = null; render(); }
@@ -8813,8 +8978,9 @@ $("content").addEventListener("click", (ev) => {
   else if ((el = t("[data-g]"))) projectAsk(el.dataset.project, el.dataset.g);
   else if ((el = t("[data-group]"))) toggleGroup(el);
   else if (composeClick(t)) {}
-  else if ((el = t("[data-stab]"))) { prefs.tab = el.dataset.stab; if (prefs.tab === "about") send("about"); if (prefs.tab === "storage") { send("storage"); send("diskusage"); } if (prefs.tab === "network") { send("proxy"); send("dockersock"); send("vmnet"); } if (prefs.tab === "builds") { send("buildwith"); send("buildersettings"); send("nativebuild"); } if (prefs.tab === "appearance") send("shellpath"); if (prefs.tab === "registries") { send("logins"); send("registryconfig"); } if (prefs.tab === "import" && !ui.imp.running) send("importsources"); if (prefs.tab === "diagnostics") diagOpen(); render(); }
+  else if ((el = t("[data-stab]"))) { prefs.tab = el.dataset.stab; if (prefs.tab === "about") send("about"); if (prefs.tab === "storage") { send("storage"); send("diskusage"); } if (prefs.tab === "network") { send("proxy"); send("dockersock"); send("vmnet"); } if (prefs.tab === "builds") { send("buildwith"); send("buildersettings"); send("nativebuild"); send("diskusage"); } if (prefs.tab === "appearance") send("shellpath"); if (prefs.tab === "registries") { send("logins"); send("registryconfig"); } if (prefs.tab === "import" && !ui.imp.running) send("importsources"); if (prefs.tab === "diagnostics") diagOpen(); render(); }
   else if (t("[data-stpick]")) { ui.stErr = ""; send("storagepick"); }
+  else if (t("[data-streclaimdismiss]")) { setStReclaimDismissed(ui.storage?.reclaimable || 0); render(); }
   else if (t("[data-streclaim]")) {
     if (WIN) {
       confirmRemove(tr("Compact WSL disk?"), tr("Compacting {vhdx} returns unused space to Windows and briefly restarts Kiri's engine and running containers.", { vhdx: '<span class="mono">ext4.vhdx</span>' }), tr("Compact disk"), () => { ui.stReclaiming = true; ui.stReclaimed = null; startRestartOverlay("reclaim", tr("Compacting {vhdx} and restarting the engine…", { vhdx: '<span class="mono">ext4.vhdx</span>' }), tr("Restarting engine…")); send("storagereclaim"); render(); }, "primary");
@@ -8927,7 +9093,7 @@ $("content").addEventListener("click", (ev) => {
   else if ((el = t("[data-dir]"))) browse(el.dataset.dir);
   else if ((el = t("[data-file]"))) { ui.detail.files.selected = el.dataset.file; ui.detail.files.preview = null; send("preview", { name: ui.detail.name, path: el.dataset.file }); render(); }
   else if ((el = t("[data-reveal]"))) send("reveal", { name: ui.detail.name, path: el.dataset.reveal });
-  else if ((el = t("[data-terminal]"))) send("terminal", { name: ui.detail.name });
+  else if ((el = t("[data-terminal]"))) send("terminal", { name: el.dataset.terminal || ui.detail.name });
   else if ((el = t("[data-logsort]"))) toggleLogSort(logEl, ui.detail, el);
   else if ((el = t("[data-logclear]"))) clearLogConsole(logEl, "log-count", ui.detail, ui.partial, () => { ui.logN = 0; });
   else if ((el = t("[data-save]"))) send("download", { name: ui.detail.name, path: el.dataset.save });
@@ -9689,6 +9855,12 @@ setInterval(() => {
 }, 20000);
 $("gkbd").textContent = WIN ? "Ctrl K" : "⌘K";
 $("strip-settings").addEventListener("click", () => show("settings"));
+document.addEventListener("keydown", (ev) => {
+  if ((WIN || LINUX ? ev.ctrlKey && !ev.metaKey : ev.metaKey && !ev.ctrlKey) && !ev.altKey && !ev.shiftKey && ev.key === ",") {
+    ev.preventDefault();
+    show("settings");
+  }
+});
 
 /* Back and forward through the places opened: a view, a Compose project's page (and its tab), a
    container's page or an image's. Every render notes where the window is now. */
@@ -10580,8 +10752,8 @@ function pullRow(p) {
   const n = esc(p.name);
   const acts = pulling(p.name) ? ibtn("xcircle", tr("Cancel pull"), `data-pcancel="${n}"`)
     : !failed ? "" : (["notfound", "notag"].includes(p.kind) || (p.kind === "auth" && loginsOn()) ? "" : btn(`${svgOf("restart")}${tr("Retry")}`, `data-pretry="${n}"`)) + btn(tr("Dismiss"), `data-pdismiss="${n}"`, "quiet");
-  return `<tr class="row prow${failed ? (warn ? " warn" : " bad") : off ? " off" : ""}" data-key="pull:${n}">${CK0}<td><div class="name">${art}<div><b>${esc(repo)}</b><div class="sub-name">${what}</div></div></div></td>
-    <td>${tagPill(tag)}</td><td colspan="5" data-fill data-pcell="${n}">${pullCell(p)}</td><td class="actions"><div class="acts-row">${acts}</div></td></tr>`;
+  return `<tr class="row prow${failed ? (warn ? " warn" : " bad") : off ? " off" : ""}" data-key="pull:${n}">${CK0}<td class="clip"><div class="name" title="${esc(repo)}">${art}<div><b>${esc(repo)}</b><div class="sub-name">${what}</div></div></div></td>
+    <td class="clip col-tag">${tagPill(tag)}</td><td colspan="5" data-fill data-pcell="${n}">${pullCell(p)}</td><td class="actions"><div class="acts-row">${acts}</div></td></tr>`;
 }
 /* Progress, a few times a second: the row's bar and the status bar, in place. */
 function pullTick(p) {

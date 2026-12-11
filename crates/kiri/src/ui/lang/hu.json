@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "Helyben frissül — sem a konténerek, sem a Kiri újraindítása nem szükséges.",
   "Newest first": "Legújabb elöl",
   "Oldest first": "Legrégebbi elöl",
-  "This distro runs the engine.": "Ez a disztribúció futtatja a motort."
+  "This distro runs the engine.": "Ez a disztribúció futtatja a motort.",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} és build-gyorsítótár {cache}",
+  "Build cache {size}": "Build-gyorsítótár {size}",
+  "Reclaim {size}": "{size} visszanyerése"
 }

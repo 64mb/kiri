@@ -46,6 +46,7 @@ mod detail;
 mod hub;
 mod k8s;
 mod lastlogs;
+mod storage_prune;
 mod logins;
 mod weblogin;
 mod needs;
@@ -693,13 +694,106 @@ fn trf(en: &str, vars: &[(&str, &dyn std::fmt::Display)]) -> String {
 }
 
 /// The window let go of its page (mac.rs / gtk.rs, Settings → Closing the
-/// window → Close): the terminals, the log and the live figures it followed
-/// end with it, as when the window quits. The page asks for what it needs
-/// again when it next loads.
+/// window → Close, or renderer termination): the terminals, the logs and the
+/// live figures it followed end with it, as when the window quits. The page
+/// asks for what it needs again when it next loads.
 fn page_gone() {
     term::handle("closeall", "", &serde_json::Value::Null, emit);
     detail::stop_logs();
     detail::stop_stats();
+    k8s::stop_logs();
+    *STORAGE_RO_SHOWN.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+/// Maximum scripts queued while a WebView reloads before `"ready"` arrives.
+const MAX_QUEUED: usize = 64;
+
+/// Queues `js` when the page is mid-reload (`slot` is `Some`), or returns it
+/// for immediate evaluation when the page is live (`slot` is `None`).
+pub(super) fn queue_or_pass(slot: &mut Option<std::collections::VecDeque<String>>, js: String) -> Option<String> {
+    let Some(queued) = slot.as_mut() else {
+        return Some(js);
+    };
+    if queued.len() >= MAX_QUEUED {
+        queued.pop_front();
+    }
+    queued.push_back(js);
+    None
+}
+
+/// Caps automatic WebView renderer reloads after OS process termination so an
+/// immediate crash loop stops instead of spinning endlessly.
+///
+/// Uses wall-clock timestamps (`SystemTime`) rather than monotonic `Instant`,
+/// because macOS and Linux monotonic clocks pause during system sleep while
+/// overnight wake/memory-pressure kills happen hours apart.
+#[derive(Debug)]
+pub(super) struct ReloadGuard {
+    max_reloads: usize,
+    window: Duration,
+    recent: std::collections::VecDeque<std::time::SystemTime>,
+}
+
+impl ReloadGuard {
+    pub(super) const MAX_RELOADS: usize = 3;
+    pub(super) const WINDOW: Duration = Duration::from_secs(60);
+
+    pub(super) const fn new() -> Self {
+        Self::with_limits(Self::MAX_RELOADS, Self::WINDOW)
+    }
+
+    pub(super) const fn with_limits(max_reloads: usize, window: Duration) -> Self {
+        Self { max_reloads, window, recent: std::collections::VecDeque::new() }
+    }
+
+    pub(super) fn allow(&mut self) -> bool {
+        self.allow_at(std::time::SystemTime::now())
+    }
+
+    pub(super) fn allow_at(&mut self, now: std::time::SystemTime) -> bool {
+        // Drop timestamps outside the sliding window, or ahead of `now` if
+        // the system clock moved backwards so reloads cannot wedge.
+        self.recent.retain(|&at| now.duration_since(at).is_ok_and(|elapsed| elapsed < self.window));
+        if self.recent.len() >= self.max_reloads {
+            return false;
+        }
+        self.recent.push_back(now);
+        true
+    }
+
+    pub(super) fn reset(&mut self) {
+        self.recent.clear();
+    }
+}
+
+/// Transitions host-side page state when the WebView renderer process ends:
+/// cleans up active streams/terminals first (before borrowing thread-local
+/// `RefCell` state), then checks [`ReloadGuard`] and updates `queued` /
+/// `needs_reload` via [`begin_terminated_reload`].
+pub(super) fn prepare_terminated_reload(
+    guard: &std::cell::RefCell<ReloadGuard>,
+    queued: &std::cell::RefCell<Option<std::collections::VecDeque<String>>>,
+    needs_reload: &std::cell::Cell<bool>,
+) -> bool {
+    page_gone();
+    begin_terminated_reload(&mut guard.borrow_mut(), &mut queued.borrow_mut(), needs_reload)
+}
+
+/// Updates `queued` / `needs_reload` against `guard` for a renderer process
+/// termination: allows an immediate reload (`true`) or defers to reopen (`false`).
+pub(super) fn begin_terminated_reload(
+    guard: &mut ReloadGuard,
+    queued: &mut Option<std::collections::VecDeque<String>>,
+    needs_reload: &std::cell::Cell<bool>,
+) -> bool {
+    if !guard.allow() {
+        *queued = None;
+        needs_reload.set(true);
+        return false;
+    }
+    queued.get_or_insert_with(std::collections::VecDeque::new);
+    needs_reload.set(false);
+    true
 }
 
 fn set_pref(name: &str, value: serde_json::Value) {
@@ -1038,35 +1132,11 @@ fn storage_reclaim(tx: Sender<Cmd>) {
 }
 
 fn storage_prune(tx: Sender<Cmd>) {
-    let mut freed = 0u64;
-    let mut containers = 0usize;
-    let mut images = 0usize;
-    let mut err: Option<String> = None;
-    for (endpoint, kind) in [("/containers/prune", "c"), ("/images/prune", "i"), ("/build/prune?all=1", "b")] {
-        match client::request("POST", endpoint, None) {
-            Ok(r) if r.ok() => {
-                let v = r.json();
-                freed = freed.saturating_add(v["SpaceReclaimed"].as_u64().unwrap_or(0));
-                if kind == "c" {
-                    containers = v["ContainersDeleted"].as_array().map_or(0, Vec::len);
-                } else if kind == "i" {
-                    images = v["ImagesDeleted"].as_array().map_or(0, Vec::len);
-                }
-            }
-            Ok(r) => {
-                err = Some(r.error());
-                break;
-            }
-            Err(e) => {
-                err = Some(e.to_string());
-                break;
-            }
-        }
-    }
-    let ev = match err {
-        Some(e) => serde_json::json!({"type": "storagepruned", "error": e}),
-        None => serde_json::json!({"type": "storagepruned", "freed": freed, "containers": containers, "images": images}),
-    };
+    let ev = storage_prune::run_with(|endpoint| match client::request("POST", endpoint, None) {
+        Ok(r) if r.ok() => Ok(r.json()),
+        Ok(r) => Err(r.error()),
+        Err(e) => Err(e.to_string()),
+    });
     emit(ev.to_string());
     storage_status();
     let _ = tx.send(Cmd::Refresh);
@@ -2450,12 +2520,13 @@ fn handle_with(
             let name = msg.name;
             std::thread::spawn(move || {
                 let mut last = (String::new(), 255u8);
-                let r = crate::scan::scan(&name, &mut |phase, pct| {
+                let mut on_progress = |phase: &str, pct: u8| {
                     if (phase, pct) != (last.0.as_str(), last.1) {
                         last = (phase.to_owned(), pct);
                         emit(serde_json::json!({"type": "scanprogress", "name": name, "phase": phase, "pct": pct}).to_string());
                     }
-                });
+                };
+                let r = crate::scan::scan(&name, &mut on_progress);
                 emit(match r {
                     Ok(res) => serde_json::json!({"type": "scanresult", "name": name, "result": res}),
                     Err(e) => serde_json::json!({"type": "scanresult", "name": name, "error": e.to_string()}),
@@ -3087,5 +3158,90 @@ mod event_filter_tests {
         for state_action in ["create", "start", "die", "stop", "pause", "unpause", "destroy", "pull", "delete"] {
             assert!(super::event_changes_state(&serde_json::json!({"Type": "container", "Action": state_action})));
         }
+    }
+}
+
+#[cfg(test)]
+mod webview_reload_tests {
+    use std::cell::Cell;
+    use std::collections::VecDeque;
+    use std::time::{Duration, SystemTime};
+
+    use super::{MAX_QUEUED, ReloadGuard, begin_terminated_reload, queue_or_pass};
+
+    #[test]
+    fn reload_guard_allows_three_reloads_per_window_and_recovers_after_expiry() {
+        let mut guard = ReloadGuard::new();
+        let t0 = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+
+        assert!(guard.allow_at(t0));
+        assert!(guard.allow_at(t0 + Duration::from_secs(10)));
+        assert!(guard.allow_at(t0 + Duration::from_secs(20)));
+        // Fourth termination within the 60 s window stops the crash loop.
+        assert!(!guard.allow_at(t0 + Duration::from_secs(59)));
+
+        // Exactly at +60 s the first entry has expired, freeing one slot.
+        assert!(guard.allow_at(t0 + ReloadGuard::WINDOW));
+        assert!(!guard.allow_at(t0 + Duration::from_secs(61)));
+
+        // Hours later (e.g. overnight wake kills), all prior entries have expired.
+        let morning = t0 + Duration::from_secs(14 * 3600);
+        assert!(guard.allow_at(morning));
+        assert!(guard.allow_at(morning + Duration::from_secs(1)));
+        assert!(guard.allow_at(morning + Duration::from_secs(2)));
+        assert!(!guard.allow_at(morning + Duration::from_secs(3)));
+    }
+
+    #[test]
+    fn reload_guard_recovers_if_clock_moves_backwards_and_resets_cleanly() {
+        let mut guard = ReloadGuard::new();
+        let t0 = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+
+        assert!(guard.allow_at(t0));
+        assert!(guard.allow_at(t0 + Duration::from_secs(1)));
+        assert!(guard.allow_at(t0 + Duration::from_secs(2)));
+        assert!(!guard.allow_at(t0 + Duration::from_secs(3)));
+
+        // Clock stepping backwards evicts ahead-of-now entries rather than wedging.
+        let earlier = t0 - Duration::from_secs(120);
+        assert!(guard.allow_at(earlier));
+
+        guard.reset();
+        assert!(guard.allow_at(earlier));
+        assert!(guard.allow_at(earlier));
+        assert!(guard.allow_at(earlier));
+        assert!(!guard.allow_at(earlier));
+    }
+
+    #[test]
+    fn begin_terminated_reload_manages_queue_and_needs_reload_across_cap() {
+        let mut guard = ReloadGuard::new();
+        let mut queued: Option<VecDeque<String>> = None;
+        let needs_reload = Cell::new(false);
+
+        for _ in 0..3 {
+            assert!(begin_terminated_reload(&mut guard, &mut queued, &needs_reload));
+            assert!(queued.is_some());
+            assert!(!needs_reload.get());
+        }
+
+        // Simulate scripts buffered before the fourth crash trips the guard.
+        assert!(queue_or_pass(&mut queued, "kiri.on({})".into()).is_none());
+        assert!(!begin_terminated_reload(&mut guard, &mut queued, &needs_reload));
+        assert!(queued.is_none());
+        assert!(needs_reload.get());
+        assert_eq!(queue_or_pass(&mut queued, "kiri.on(1)".into()).as_deref(), Some("kiri.on(1)"));
+    }
+
+    #[test]
+    fn queue_or_pass_bounds_buffered_scripts_while_reloading() {
+        let mut queued = Some(VecDeque::new());
+        for i in 0..(MAX_QUEUED + 5) {
+            assert!(queue_or_pass(&mut queued, format!("s{i}")).is_none());
+        }
+        let q = queued.unwrap();
+        assert_eq!(q.len(), MAX_QUEUED);
+        assert_eq!(q.front().map(String::as_str), Some("s5"));
+        assert_eq!(q.back().map(String::as_str), Some("s68"));
     }
 }

@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "Yerinde güncellenir — konteynerleri veya Kiri'yi yeniden başlatmak gerekmez.",
   "Newest first": "En yenisi önce",
   "Oldest first": "En eskisi önce",
-  "This distro runs the engine.": "Bu dağıtım engine’i çalıştırır."
+  "This distro runs the engine.": "Bu dağıtım engine’i çalıştırır.",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} ve build önbelleği {cache}",
+  "Build cache {size}": "Build önbelleği {size}",
+  "Reclaim {size}": "{size} geri kazan"
 }

@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "በቦታው ይዘምናል — ኮንቴይነር ወይም Kiri ዳግም ማስጀመር አያስፈልግም።",
   "Newest first": "አዲሱ መጀመሪያ",
   "Oldest first": "የቆየው መጀመሪያ",
-  "This distro runs the engine.": "ይህ ስርጭት ሞተሩን ያስኬዳል።"
+  "This distro runs the engine.": "ይህ ስርጭት ሞተሩን ያስኬዳል።",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} እና የቢልድ ካሽ {cache}",
+  "Build cache {size}": "የቢልድ ካሽ {size}",
+  "Reclaim {size}": "{size} አስመልስ"
 }

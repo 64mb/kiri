@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "Pembaruan langsung di tempat — tidak perlu me-restart kontainer atau Kiri.",
   "Newest first": "Terbaru dulu",
   "Oldest first": "Terlama dulu",
-  "This distro runs the engine.": "Distro ini menjalankan engine."
+  "This distro runs the engine.": "Distro ini menjalankan engine.",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} dan cache build {cache}",
+  "Build cache {size}": "Cache build {size}",
+  "Reclaim {size}": "Klaim {size}"
 }

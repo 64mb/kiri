@@ -26,7 +26,7 @@ fn kiri_dir() -> Option<PathBuf> {
 }
 
 fn redactor() -> redact::Redactor {
-    redact::Redactor::new(std::env::var("USERPROFILE").ok(), crate::share::read_config().token.into_iter().collect())
+    redact::Redactor::new(std::env::var("USERPROFILE").ok(), Vec::new())
 }
 
 /// `2026-10-29T14:07:36.000Z` for a log's seconds since 1970.

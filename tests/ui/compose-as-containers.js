@@ -71,18 +71,23 @@ t("the sidebar shows used disk space and its share of capacity", () => {
   kiri.on({ type: "vmdisk" });
   eq(label.textContent, "—", "unavailable");
 });
-t("the Compose removal spinner stays round inside the more button", () => {
+t("the Compose removal spinner stays circular and centred inside the more button", () => {
   const button = () => grp("blog").querySelector("[data-gmore]");
   const width = button().offsetWidth;
-  groupActing("blog", "remove", true);
-  try {
-    render();
-    const ring = getComputedStyle(button(), "::after");
-    eq([ring.width, ring.height], ["13px", "13px"], "round spinner");
-    eq(button().offsetWidth, width, "more button keeps its width");
-  } finally {
-    groupActed("blog");
-    render();
+  for (const action of ["remove", "restart"]) {
+    groupActing("blog", action, true);
+    try {
+      render();
+      const b = button(), style = getComputedStyle(b), ring = getComputedStyle(b, "::after");
+      const text = document.createRange();
+      text.selectNodeContents(b);
+      eq([ring.width, ring.height, ring.boxSizing], ["13px", "13px", "border-box"], `${action} round spinner`);
+      eq([style.gap, style.fontSize, text.getBoundingClientRect().width], ["0px", "0px", 0], `${action} collapsed ellipsis`);
+      eq(b.offsetWidth, width, `${action} more button keeps its width`);
+    } finally {
+      groupActed("blog");
+      render();
+    }
   }
 });
 t("every member's row is the loose row of the same container, but for its box, its Remove, its tree line and Show in compose file", () => {
@@ -110,7 +115,8 @@ t("a project's containers have no Remove: no trash, none in ⋯, Show in compose
   eq($$c('tr.member [data-c="remove"], tr.member [data-ksettings]').length, 0, "no trash");
   eq(btns(row("b2")), ["Start it to restart it", "Start", "More actions for blog-worker-1"], "Restart, Start, ⋯");
   click(row("b1").querySelector("[data-more]"));
-  eq(menu(), ["Open http://app.blog.kiri.localhost", "Ports…", "Pause", "Show in compose file"], "⋯");
+  eq(menu(), ["Open http://app.blog.kiri.localhost", "Open in Terminal", "Ports…", "Pause", "Show in compose file"], "⋯");
+  eq([...document.querySelectorAll(".menu button")].map((b) => b.classList.contains("tm-sep")), [false, false, true, false, false], "⋯ separators");
   closeMenu();
 });
 t("replicas: one row each", () => {

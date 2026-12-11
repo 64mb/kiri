@@ -2063,5 +2063,8 @@
   "Updates in place — no container or Kiri restart needed.": "Aktualizuje se na místě — není třeba restartovat kontejnery ani Kiri.",
   "Newest first": "Od nejnovějších",
   "Oldest first": "Od nejstarších",
-  "This distro runs the engine.": "Tato distribuce provozuje engine."
+  "This distro runs the engine.": "Tato distribuce provozuje engine.",
+  "BuildKit {size} and build cache {cache}": "BuildKit {size} a mezipaměť sestavení {cache}",
+  "Build cache {size}": "Mezipaměť sestavení {size}",
+  "Reclaim {size}": "Uvolnit {size}"
 }
